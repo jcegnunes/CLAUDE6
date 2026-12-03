@@ -516,6 +516,19 @@ Banco — `supabase/modules/acessos.sql` (executar uma vez no SQL Editor, depois
 - A "Data de Validade da Calibração" deixou de ser obrigatória e não tem limite de data: aceita qualquer período
   (inclusive em branco). Os demais campos marcados com * continuam obrigatórios.
 
+## 10.0.62 (APK SPDA versionCode 47) — ícones no rodapé da empresa
+- No rodapé do relatório técnico, cada dado da empresa agora tem seu **ícone**: 🌐 site · 📷 Instagram · ✉️ e-mail ·
+  📱 telefone/WhatsApp.
+- Aumentado o **espaçamento** entre uma informação e outra (os itens quebram para a linha de baixo quando não cabem).
+
+## 10.0.61 (APK SPDA versionCode 46) — capa e cabeçalho do relatório técnico
+- **Capa:** a logo passou a ficar **centralizada**, com os **dados da empresa centralizados logo abaixo** (nome,
+  razão social, CNPJ e endereço cadastrados em Configurações).
+- **Cabeçalho das demais páginas:** mantém a logo e, no lugar dos dados da empresa (nome/CNPJ), passa a mostrar o
+  **título do relatório** (o "Título do relatório técnico" da aba Dados, ou "Relatório técnico de inspeção e ensaios
+  do SPDA" quando em branco). O quadro Documento/Rev./Folha continua à direita.
+- Vale para o app e para a web.
+
 ## 10.0.60 (APK SPDA versionCode 45) — rodapé do relatório com site e redes da empresa
 - No **rodapé das páginas** do relatório técnico, no lugar do endereço de hospedagem (jvmlab.com.br, que o navegador
   imprimia automaticamente), agora aparecem os **dados cadastrados da empresa** (Configurações): **site, Instagram,

@@ -145,26 +145,28 @@ const RT_PRINT_CSS = `
 }`;
 
 type Ctx = {
-  v: SpdaInspection; company: ReturnType<typeof readCompanyInfo>; docNo: string; rev: string; total: number; buildingsTxt: string;
+  v: SpdaInspection; company: ReturnType<typeof readCompanyInfo>; docNo: string; rev: string; total: number; buildingsTxt: string; reportTitle: string;
 };
 /** Folha: cabeçalho (empresa · título · documento/rev./folha), conteúdo e rodapé no pé da folha. */
 const Sheet: React.FC<{ ctx: Ctx; folha: number; subtitle?: string; first?: boolean; children: React.ReactNode }> = ({ ctx, folha, first, children }) => {
   const c = ctx.company;
-  // rodapé com os dados cadastrados da empresa (site e redes sociais), em vez do endereço de hospedagem
-  const contact = [c?.website, c?.instagram, c?.phone, c?.email].map(x => x?.trim()).filter(Boolean).join('  ·  ');
+  // rodapé com os dados cadastrados da empresa (site e redes sociais), cada um com seu ícone
+  const contactItems = [
+    { icon: '🌐', text: c?.website?.trim() },
+    { icon: '📷', text: c?.instagram?.trim() },
+    { icon: '✉️', text: c?.email?.trim() },
+    { icon: '📱', text: c?.phone?.trim() }
+  ].filter(x => x.text);
   return (
     <section className={`rt-page ${first ? 'rt-cover' : 'spda-break'} flex flex-col pt-1 pb-1`}>
       {/* a capa (folha 01) não leva cabeçalho nem rodapé */}
       {!first && (
-        <div className="flex items-start justify-between gap-4 pb-2 mb-3 border-b" style={{ borderColor: NAVY }}>
-          <div className="flex items-center gap-2.5 shrink-0 whitespace-nowrap">
+        <div className="flex items-center justify-between gap-4 pb-2 mb-3 border-b" style={{ borderColor: NAVY }}>
+          <div className="flex items-center gap-2.5 min-w-0">
             {c?.logoUrl
-              ? <img src={c.logoUrl} alt={c.name} className="max-h-10 max-w-[80px] object-contain" />
+              ? <img src={c.logoUrl} alt={c.name} className="max-h-10 max-w-[80px] object-contain shrink-0" />
               : <span className="w-10 h-10 rounded-md flex items-center justify-center text-white font-black text-[11px] shrink-0" style={{ background: NAVY }}>JVM</span>}
-            <div className="leading-tight">
-              <p className="text-[12.5px] font-bold" style={{ color: NAVY }}>{c?.name || 'Empresa'}</p>
-              {c?.cnpj && <p className="text-[10px] text-slate-500">{docLabel(c.cnpj)} {c.cnpj}</p>}
-            </div>
+            <p className="text-[12px] font-bold leading-tight" style={{ color: NAVY }}>{ctx.reportTitle}</p>
           </div>
           <table className="border-collapse shrink-0 text-[10.5px]">
             <tbody>
@@ -186,7 +188,15 @@ const Sheet: React.FC<{ ctx: Ctx; folha: number; subtitle?: string; first?: bool
             <span>{[ctx.v.serviceOrderNumber, `Inspeção ${reportNumber(ctx.v.number, ctx.v.reportSigla)}`].filter(Boolean).join(' · ')}</span>
             <span>Este documento só pode ser reproduzido na íntegra.</span>
           </div>
-          {contact && <p className="text-center text-slate-400 mt-0.5 truncate">{contact}</p>}
+          {contactItems.length > 0 && (
+            <p className="mt-1 flex flex-wrap justify-center items-center gap-x-8 gap-y-0.5 text-slate-500">
+              {contactItems.map((it, i) => (
+                <span key={i} className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <span aria-hidden="true">{it.icon}</span>{it.text}
+                </span>
+              ))}
+            </p>
+          )}
         </div>
       )}
     </section>
@@ -253,6 +263,13 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   const order = (() => { try { return listOrders().find(o => o.id === v.serviceOrderId); } catch { return undefined; } })();
   const art = order?.artNumber?.trim() || 'nº a preencher';
   const local = [v.address, v.city && `${v.city}${v.state ? `/${v.state}` : ''}`].filter(Boolean).join(' — ');
+  // endereço cadastrado da empresa (para o cabeçalho centralizado da capa)
+  const companyAddress = [
+    [company?.address, company?.number].filter(Boolean).join(', '),
+    company?.neighborhood,
+    [company?.city, company?.state].filter(Boolean).join('/'),
+    company?.cep && `CEP ${company.cep}`
+  ].map(x => (x || '').trim()).filter(Boolean).join(' · ');
   const docNo = `RT-${reportNumber(laudoNumber(v), v.reportSigla)}`;
   const rev = '00';
   const emissao = laudoIssued(v).date;
@@ -355,21 +372,21 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
     const a = folhaOf(t.key), b = t.until ? folhaOf(t.until) : a;
     return b > a ? `${a}–${b}` : String(a);
   };
-  const ctx: Ctx = { v, company, docNo, rev, total: pages.length, buildingsTxt };
+  const ctx: Ctx = { v, company, docNo, rev, total: pages.length, buildingsTxt, reportTitle: v.reportTitle?.trim() || 'Relatório técnico de inspeção e ensaios do SPDA' };
 
   // ---------------------------------------------- folhas
   function Cover() {
     return (
       <div className="flex flex-col min-h-[255mm] relative">
-        <div className="flex items-start justify-between gap-3 mt-9">
-          <div className="flex items-center gap-3">
-            {company?.logoUrl
-              ? <img src={company.logoUrl} alt={company.name} className="max-h-14 max-w-[150px] object-contain" />
-              : <span className="w-14 h-14 rounded-lg flex items-center justify-center text-white font-black text-[15px]" style={{ background: NAVY }}>JVM</span>}
-            <div>
-              <p className="font-bold text-[17px]" style={{ color: NAVY }}>{company?.name || 'Empresa'}</p>
-              {company?.cnpj && <p className="text-[11px] text-slate-500">{docLabel(company.cnpj)} {company.cnpj}</p>}
-            </div>
+        <div className="flex flex-col items-center text-center gap-2 mt-9">
+          {company?.logoUrl
+            ? <img src={company.logoUrl} alt={company.name} className="max-h-20 max-w-[240px] object-contain" />
+            : <span className="w-16 h-16 rounded-lg flex items-center justify-center text-white font-black text-[15px]" style={{ background: NAVY }}>JVM</span>}
+          <div>
+            <p className="font-bold text-[18px]" style={{ color: NAVY }}>{company?.name || 'Empresa'}</p>
+            {company?.legalName && company.legalName !== company.name && <p className="text-[11px] text-slate-600">{company.legalName}</p>}
+            {company?.cnpj && <p className="text-[11px] text-slate-500">{docLabel(company.cnpj)} {company.cnpj}</p>}
+            {companyAddress && <p className="text-[11px] text-slate-500">{companyAddress}</p>}
           </div>
         </div>
         <div className="mt-24">
