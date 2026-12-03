@@ -516,6 +516,13 @@ Banco — `supabase/modules/acessos.sql` (executar uma vez no SQL Editor, depois
 - A "Data de Validade da Calibração" deixou de ser obrigatória e não tem limite de data: aceita qualquer período
   (inclusive em branco). Os demais campos marcados com * continuam obrigatórios.
 
+## 10.0.72 (APK SPDA versionCode 57) — Compartilhar PDF mais leve (relatórios longos)
+- Em relatórios longos (mais de 16 folhas), o **"Compartilhar PDF"** passou a usar resolução **2×** em vez de 3×,
+  para o navegador **não ficar sem memória** (causa provável do erro ao compartilhar o relatório completo com muitas
+  fotos). Continua nítido na impressão; relatórios curtos seguem em 3×.
+- Verificado: o relatório técnico de 39 folhas gera o PDF completo sem erro.
+- (As mensagens de "Google Fonts" no console durante a geração são inofensivas — não interrompem o PDF.)
+
 ## 10.0.71 (APK SPDA versionCode 56) — Compartilhar PDF não aborta mais em erro de folha
 - O **"Compartilhar PDF"** não falha mais o arquivo inteiro quando uma folha dá erro ao ser gerada:
   - cada folha é **tentada até 3×** (falhas de carregamento/memória costumam ser transitórias);

@@ -14,7 +14,10 @@ export const PAGE = { w: 210, h: 297, top: 11, right: 13, bottom: 9, left: 13 } 
 const CONTENT_W_MM = PAGE.w - PAGE.left - PAGE.right; // 184 mm
 const CONTENT_H_MM = PAGE.h - PAGE.top - PAGE.bottom; // 277 mm
 const PX_PER_MM = 96 / 25.4;
-const SCALE = 3; // resolução da captura (3 × CSS px: texto nítido também com zoom)
+// resolução da captura. Relatórios longos (muitas folhas) usam 2× para não estourar a memória do navegador;
+// relatórios curtos usam 3× (texto mais nítido ao dar zoom). Ambos ficam nítidos na impressão.
+const SCALE_HI = 3;
+const SCALE_LO = 2;
 const EXPORT_CLASS = 'spda-pdf-export';
 
 /** CSS aplicado só durante a geração: largura útil do A4 e folhas do relatório técnico na altura da página. */
@@ -85,6 +88,9 @@ export async function buildPdfBlob(sheet: HTMLElement, onProgress?: PdfProgress)
     const fontEmbedCSS = await getFontEmbedCSS(sheet).catch(() => '');
     const widthPx = sheet.getBoundingClientRect().width;
     const pageHpx = CONTENT_H_MM * PX_PER_MM * (widthPx / (CONTENT_W_MM * PX_PER_MM));
+    // relatório longo → resolução menor, para o navegador não ficar sem memória (muitas folhas em alta resolução)
+    const nSheets = sheet.querySelectorAll('.rt-page').length || Math.ceil(sheet.scrollHeight / Math.max(1, pageHpx));
+    const SCALE = nSheets > 16 ? SCALE_LO : SCALE_HI;
     // se uma imagem não puder ser lida (ex.: bloqueada), usa um pixel transparente em vez de falhar a folha inteira
     const TRANSPARENT_PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     const opts = { pixelRatio: SCALE, backgroundColor: '#ffffff', cacheBust: false, fontEmbedCSS, skipAutoScale: true, imagePlaceholder: TRANSPARENT_PX };
