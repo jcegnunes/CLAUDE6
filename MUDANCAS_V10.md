@@ -516,6 +516,13 @@ Banco — `supabase/modules/acessos.sql` (executar uma vez no SQL Editor, depois
 - A "Data de Validade da Calibração" deixou de ser obrigatória e não tem limite de data: aceita qualquer período
   (inclusive em branco). Os demais campos marcados com * continuam obrigatórios.
 
+## 10.0.71 (APK SPDA versionCode 56) — Compartilhar PDF não aborta mais em erro de folha
+- O **"Compartilhar PDF"** não falha mais o arquivo inteiro quando uma folha dá erro ao ser gerada:
+  - cada folha é **tentada até 3×** (falhas de carregamento/memória costumam ser transitórias);
+  - uma **imagem que o navegador bloqueie** é trocada por um pixel transparente (não derruba a folha);
+  - se ainda assim uma folha falhar, entra uma **folha de aviso** no lugar (com o nº da folha e o motivo) e o PDF
+    **continua até o fim**.
+
 ## 10.0.70 (APK SPDA versionCode 55) — uma assinatura quando executor = responsável técnico
 - Quando o **executor dos ensaios** e o **responsável técnico** são a **mesma pessoa** (mesmo nome), o relatório
   técnico e o laudo mostram **apenas uma assinatura** (a do RT), centralizada, com a função combinada

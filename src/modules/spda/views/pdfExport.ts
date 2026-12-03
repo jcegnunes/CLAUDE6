@@ -85,7 +85,9 @@ export async function buildPdfBlob(sheet: HTMLElement, onProgress?: PdfProgress)
     const fontEmbedCSS = await getFontEmbedCSS(sheet).catch(() => '');
     const widthPx = sheet.getBoundingClientRect().width;
     const pageHpx = CONTENT_H_MM * PX_PER_MM * (widthPx / (CONTENT_W_MM * PX_PER_MM));
-    const opts = { pixelRatio: SCALE, backgroundColor: '#ffffff', cacheBust: false, fontEmbedCSS, skipAutoScale: true };
+    // se uma imagem não puder ser lida (ex.: bloqueada), usa um pixel transparente em vez de falhar a folha inteira
+    const TRANSPARENT_PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const opts = { pixelRatio: SCALE, backgroundColor: '#ffffff', cacheBust: false, fontEmbedCSS, skipAutoScale: true, imagePlaceholder: TRANSPARENT_PX };
 
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
     let first = true;
@@ -93,6 +95,24 @@ export async function buildPdfBlob(sheet: HTMLElement, onProgress?: PdfProgress)
       if (!first) pdf.addPage('a4', 'portrait');
       first = false;
       pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', PAGE.left, PAGE.top, CONTENT_W_MM, Math.min(hMm, CONTENT_H_MM), undefined, 'FAST');
+    };
+    // uma folha com aviso no lugar da que falhou, para o PDF NÃO abortar (ex.: uma imagem que o navegador bloqueou)
+    const addFailNote = (pageNum: number, msg: string) => {
+      if (!first) pdf.addPage('a4', 'portrait');
+      first = false;
+      pdf.setFontSize(10);
+      pdf.setTextColor(120);
+      pdf.text([`Folha ${pageNum}: não foi possível gerá-la nesta exportação.`, `Motivo: ${msg}.`, 'Use "Visualizar PDF" (impressão do navegador) para esta folha.'], PAGE.left, PAGE.top + 10, { maxWidth: CONTENT_W_MM });
+      pdf.setTextColor(0);
+    };
+    // tenta renderizar a folha algumas vezes (falhas podem ser transitórias de carregamento/memória)
+    const renderCanvas = async (el: HTMLElement): Promise<HTMLCanvasElement> => {
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try { return await toCanvas(el, { ...opts, width: el.offsetWidth, height: el.offsetHeight }); }
+        catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 150)); }
+      }
+      throw lastErr;
     };
 
     const rtPages = [...sheet.querySelectorAll<HTMLElement>('.rt-page')];
@@ -102,12 +122,13 @@ export async function buildPdfBlob(sheet: HTMLElement, onProgress?: PdfProgress)
         onProgress?.(i, rtPages.length);
         const el = rtPages[i];
         const h = el.getBoundingClientRect().height;
-        if (h <= pageHpx * 1.01) {
-          const canvas = await toCanvas(el, { ...opts, width: el.offsetWidth, height: el.offsetHeight });
-          addImage(canvas, (h / widthPx) * CONTENT_W_MM);
-        } else {
-          const canvas = await toCanvas(el, { ...opts, width: el.offsetWidth, height: el.offsetHeight });
-          for (const [a, b] of paginate(h, pageHpx, cutLines(el))) addImage(slice(canvas, a * SCALE, b * SCALE), ((b - a) / widthPx) * CONTENT_W_MM);
+        try {
+          const canvas = await renderCanvas(el);
+          if (h <= pageHpx * 1.01) addImage(canvas, (h / widthPx) * CONTENT_W_MM);
+          else for (const [a, b] of paginate(h, pageHpx, cutLines(el))) addImage(slice(canvas, a * SCALE, b * SCALE), ((b - a) / widthPx) * CONTENT_W_MM);
+        } catch (e) {
+          console.warn('[pdfExport] falha ao gerar a folha', i + 1, e);
+          addFailNote(i + 1, e instanceof Error ? e.message : 'erro ao renderizar a folha');
         }
       }
       onProgress?.(rtPages.length, rtPages.length);
