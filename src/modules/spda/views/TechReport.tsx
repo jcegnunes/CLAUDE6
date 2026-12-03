@@ -137,11 +137,11 @@ const VerdictPanel: React.FC<{ verdict: ShownResult; label?: string; children: R
 /* Impressão: margens do modelo, fundo branco e rodapé no pé de cada folha. */
 const RT_PRINT_CSS = `
 @media print {
-  /* margem 0 remove o cabeçalho/rodapé automático do navegador (data e título); as margens do conteúdo ficam no padding de cada folha */
-  @page { size: A4 portrait; margin: 0; }
+  /* margens do conteúdo em TODA folha, inclusive nas páginas de continuação de uma seção longa (ex.: descrição dos subsistemas) */
+  @page { size: A4 portrait; margin: 11mm 13mm 9mm 13mm; }
   html, body { background: #ffffff !important; }
-  .rt-page { min-height: 294mm; box-sizing: border-box !important; padding: 11mm 13mm 9mm 13mm !important; }
-  .rt-page.rt-cover { min-height: 294mm; }
+  .rt-page { min-height: 274mm; }
+  .rt-page.rt-cover { min-height: 275mm; }
 }`;
 
 type Ctx = {
@@ -181,13 +181,13 @@ const Sheet: React.FC<{ ctx: Ctx; folha: number; subtitle?: string; first?: bool
       )}
       <div className="flex-1">{children}</div>
       {!first && (
-        <div className="border-t border-slate-300 pt-1 mt-3 text-[10px] text-slate-500">
+        <div className="spda-avoid border-t border-slate-300 pt-1 mt-2 text-[10px] text-slate-500">
           <div className="flex justify-between gap-3">
             <span>{[ctx.v.serviceOrderNumber, `Inspeção ${reportNumber(ctx.v.number, ctx.v.reportSigla)}`].filter(Boolean).join(' · ')}</span>
             <span>Este documento só pode ser reproduzido na íntegra.</span>
           </div>
           {contactItems.length > 0 && (
-            <p className="mt-1 flex flex-wrap justify-center items-center gap-x-8 gap-y-0.5 text-slate-500">
+            <p className="mt-0.5 flex flex-wrap justify-center items-center gap-x-6 gap-y-0 text-[9.5px] text-slate-500">
               {contactItems.map((it, i) => (
                 <span key={i} className="inline-flex items-center gap-1 whitespace-nowrap">
                   <span aria-hidden="true">{it.icon}</span>{it.text}
@@ -620,7 +620,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
             {describeSubsystems(v, b).filter(sd => !sd.empty || allGroups.some(d => d.b?.id === b.id && d.group === sd.key)).map((sd, si) => {
               const n = multi ? `5.${bi + 1}.${si + 1}` : `5.${si + 1}`;
               return (
-                <div key={sd.key} className="mt-2">
+                <div key={sd.key} className="mt-2 spda-avoid">
                   <H2 n={n}>{sd.title}</H2>
                   <p className={`text-[11px] leading-[1.5] text-justify ${sd.empty ? 'text-slate-500 italic' : 'text-slate-800'}`}>{subsystemText(v, 'desc', b.id, sd.key, sd.intro)}</p>
                   {sd.items.map(it => (

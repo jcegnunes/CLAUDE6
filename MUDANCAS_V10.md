@@ -516,6 +516,18 @@ Banco — `supabase/modules/acessos.sql` (executar uma vez no SQL Editor, depois
 - A "Data de Validade da Calibração" deixou de ser obrigatória e não tem limite de data: aceita qualquer período
   (inclusive em branco). Os demais campos marcados com * continuam obrigatórios.
 
+## 10.0.64 (APK SPDA versionCode 49) — correções de paginação do relatório técnico e fotográfico
+- **Margem superior:** restaurada a margem da página (margem 0 estava deixando o texto colado no topo nas páginas
+  de continuação de seções longas, como a descrição dos subsistemas). Como efeito, no **navegador (Visualizar PDF
+  na web)** a linha de data/título volta a aparecer dependendo da opção "Cabeçalhos e rodapés" da impressão; no
+  **app** (PDF nativo) não aparece.
+- **Descrição dos subsistemas:** cada bloco de container (texto + figuras + fotos) não quebra mais entre páginas —
+  o texto do container 7 vai junto com as fotos dele.
+- **Folha de resistência de aterramento:** o rodapé não se separa mais do conteúdo (fica na mesma página).
+- **Relatório fotográfico:** passou para **4 fotos por página** (2 × 2, fotos maiores) e o **título de cada grupo
+  fica sempre na mesma página das fotos** (antes o título de "Resistência de aterramento" saía na página das fotos
+  de continuidade).
+
 ## 10.0.63 (APK SPDA versionCode 48) — capa sem razão social e título centralizado no cabeçalho
 - **Capa:** removida a linha da razão social ("JVM ENGENHARIA LTDA"); ficam logo, nome, CNPJ e endereço.
 - **Cabeçalho das demais páginas:** o título do relatório fica **centralizado** no espaço entre a logo (à esquerda)

@@ -173,39 +173,46 @@ export const PhotoReport: React.FC<{
 
       {photos.length === 0 ? (
         <Section n={2} title="Fotos"><p className="text-slate-500">Nenhuma foto registrada para este subsistema nesta edificação (fotos dos itens do checklist e dos ensaios da tela {info.label}).</p></Section>
-      ) : sources.map((s, si) => (
-        <Section key={s} n={si + 2} title={s === 'sistema' && group === 'descida' ? 'Descidas existentes' : s === 'sistema' && group === 'aterramento' ? 'Aterramento existente' : SOURCE_TITLE[s]} right={`${photos.filter(p => p.source === s).length} foto(s)`}>
-          <div className="grid grid-cols-2 gap-3">
-            {photos.filter(p => p.source === s).map(p => {
-              n += 1;
-              return (
-                <figure key={p.key} className="spda-avoid border border-slate-300 rounded bg-white p-1.5">
-                  <div className="h-[62mm] flex items-center justify-center bg-slate-50 rounded overflow-hidden">
-                    <img src={p.url} alt={p.caption} className="max-w-full max-h-full object-contain" />
-                  </div>
-                  <figcaption className="mt-1 text-[10px] leading-snug">
-                    {p.caption && !p.origin.includes(p.caption) ? (
-                      <>
-                        <p><b>Foto {n}</b> — {p.caption}</p>
-                        <p className="text-slate-600">{p.origin}</p>
-                      </>
-                    ) : (
-                      <p><b>Foto {n}</b> — {p.origin}</p>
-                    )}
-                    {(p.detail || p.when) && (
-                      <p className="text-slate-500">
-                        {p.detail && <span className={p.tone ? TONE[p.tone] : ''}>{p.detail}</span>}
-                        {p.detail && p.when && ' · '}
-                        {p.when && <span>{p.when}</span>}
-                      </p>
-                    )}
-                  </figcaption>
-                </figure>
-              );
-            })}
-          </div>
-        </Section>
-      ))}
+      ) : sources.flatMap((s, si) => {
+        const srcPhotos = photos.filter(p => p.source === s);
+        const title = s === 'sistema' && group === 'descida' ? 'Descidas existentes' : s === 'sistema' && group === 'aterramento' ? 'Aterramento existente' : SOURCE_TITLE[s];
+        // 4 fotos por página (2 × 2); cada bloco (título + até 4 fotos) não quebra entre páginas
+        const chunks: PhotoEntry[][] = [];
+        for (let i = 0; i < srcPhotos.length; i += 4) chunks.push(srcPhotos.slice(i, i + 4));
+        return chunks.map((chunk, ci) => (
+          <Section key={`${s}_${ci}`} n={si + 2} title={chunks.length > 1 ? `${title} (${ci + 1}/${chunks.length})` : title} right={`${srcPhotos.length} foto(s)`}>
+            <div className="grid grid-cols-2 gap-3">
+              {chunk.map(p => {
+                n += 1;
+                return (
+                  <figure key={p.key} className="spda-avoid border border-slate-300 rounded bg-white p-1.5">
+                    <div className="h-[88mm] flex items-center justify-center bg-slate-50 rounded overflow-hidden">
+                      <img src={p.url} alt={p.caption} className="max-w-full max-h-full object-contain" />
+                    </div>
+                    <figcaption className="mt-1 text-[10px] leading-snug">
+                      {p.caption && !p.origin.includes(p.caption) ? (
+                        <>
+                          <p><b>Foto {n}</b> — {p.caption}</p>
+                          <p className="text-slate-600">{p.origin}</p>
+                        </>
+                      ) : (
+                        <p><b>Foto {n}</b> — {p.origin}</p>
+                      )}
+                      {(p.detail || p.when) && (
+                        <p className="text-slate-500">
+                          {p.detail && <span className={p.tone ? TONE[p.tone] : ''}>{p.detail}</span>}
+                          {p.detail && p.when && ' · '}
+                          {p.when && <span>{p.when}</span>}
+                        </p>
+                      )}
+                    </figcaption>
+                  </figure>
+                );
+              })}
+            </div>
+          </Section>
+        ));
+      })}
 
       {!embedded && <div className="spda-avoid grid grid-cols-2 gap-6 pt-8 text-center text-[11px]">
         <div>
