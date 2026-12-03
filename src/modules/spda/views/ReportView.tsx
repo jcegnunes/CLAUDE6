@@ -119,6 +119,9 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   };
   const verdictCls = RESULT_CLS[result];
   const rt = company?.technicalResponsible;
+  // executor dos ensaios = responsável técnico → só a assinatura do RT
+  const normName = (s?: string) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const sameTechRt = !!(normName(v.technicianName) && rt?.name && normName(v.technicianName) === normName(rt.name));
 
   return (
     <div className="space-y-4 text-slate-800">
@@ -412,17 +415,26 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
       </Section>
 
       {/* Assinaturas */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 items-end gap-6 pt-8 spda-avoid">
-        <div className="text-center text-xs">
-          <div className="border-t border-slate-500 pt-1 font-bold">{v.technicianName || 'Responsável pela inspeção'}</div>
-          <div className="text-slate-500">{[v.technicianTitle, v.technicianCrea].filter(Boolean).join(' — ') || 'Inspeção e ensaios'}</div>
-        </div>
-        <div className="text-center text-xs">
+      {sameTechRt ? (
+        <div className="pt-8 spda-avoid text-center text-xs max-w-[85mm] mx-auto">
           {rt?.signatureUrl && <img src={rt.signatureUrl} alt="Assinatura do responsável técnico" className="h-12 mx-auto object-contain -mb-1" />}
           <div className="border-t border-slate-500 pt-1 font-bold">{rt?.name || 'Responsável técnico'}</div>
           <div className="text-slate-500">{[rt?.title, rt?.creaNumber && `CREA ${rt.creaNumber}`].filter(Boolean).join(' — ') || 'Responsável técnico'}</div>
+          <div className="text-slate-500">Inspeção, ensaios e responsabilidade técnica</div>
         </div>
-      </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 items-end gap-6 pt-8 spda-avoid">
+          <div className="text-center text-xs">
+            <div className="border-t border-slate-500 pt-1 font-bold">{v.technicianName || 'Responsável pela inspeção'}</div>
+            <div className="text-slate-500">{[v.technicianTitle, v.technicianCrea].filter(Boolean).join(' — ') || 'Inspeção e ensaios'}</div>
+          </div>
+          <div className="text-center text-xs">
+            {rt?.signatureUrl && <img src={rt.signatureUrl} alt="Assinatura do responsável técnico" className="h-12 mx-auto object-contain -mb-1" />}
+            <div className="border-t border-slate-500 pt-1 font-bold">{rt?.name || 'Responsável técnico'}</div>
+            <div className="text-slate-500">{[rt?.title, rt?.creaNumber && `CREA ${rt.creaNumber}`].filter(Boolean).join(' — ') || 'Responsável técnico'}</div>
+          </div>
+        </div>
+      )}
 
       {(photos.length > 0 || testPhotos.length > 0) && (
         <Section n={10} title="Registro fotográfico">

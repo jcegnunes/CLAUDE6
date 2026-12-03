@@ -137,11 +137,16 @@ const VerdictPanel: React.FC<{ verdict: ShownResult; label?: string; children: R
 /* Impressão: margens do modelo, fundo branco e rodapé no pé de cada folha. */
 const RT_PRINT_CSS = `
 @media print {
-  /* margens do conteúdo em TODA folha, inclusive nas páginas de continuação de uma seção longa (ex.: descrição dos subsistemas) */
-  @page { size: A4 portrait; margin: 11mm 13mm 9mm 13mm; }
+  /* margem 0 no topo e na base tira o cabeçalho/rodapé automático do navegador (data, título e URL da página);
+     as margens do conteúdo vêm do thead/tfoot da tabela, que o navegador repete em TODA folha (inclusive nas de
+     continuação de uma seção longa), e as margens laterais do @page */
+  @page { size: A4 portrait; margin: 0 13mm; }
   html, body { background: #ffffff !important; }
+  .rt-doc { width: 100%; border-collapse: collapse; }
+  .rt-top-spacer { height: 11mm; }
+  .rt-bottom-spacer { height: 9mm; }
   .rt-page { min-height: 274mm; }
-  .rt-page.rt-cover { min-height: 275mm; }
+  .rt-page.rt-cover { min-height: 274mm; }
 }`;
 
 type Ctx = {
@@ -187,7 +192,7 @@ const Sheet: React.FC<{ ctx: Ctx; folha: number; subtitle?: string; first?: bool
             <span>Este documento só pode ser reproduzido na íntegra.</span>
           </div>
           {contactItems.length > 0 && (
-            <p className="mt-0.5 flex flex-wrap justify-center items-center gap-x-6 gap-y-0 text-[9.5px] text-slate-500">
+            <p className="mt-3 pb-0.5 flex flex-wrap justify-center items-center gap-x-6 gap-y-0 text-[9.5px] text-slate-500">
               {contactItems.map((it, i) => (
                 <span key={i} className="inline-flex items-center gap-1 whitespace-nowrap">
                   <span aria-hidden="true">{it.icon}</span>{it.text}
@@ -253,6 +258,9 @@ export function groupData(v: SpdaInspection, b: SpdaBuilding | undefined, group:
 export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspection: v }) => {
   const company = readCompanyInfo();
   const rt = company?.technicalResponsible;
+  // executor dos ensaios e responsável técnico são a mesma pessoa → só a assinatura do RT
+  const norm = (s?: string) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const sameTech = !!(norm(v.technicianName) && rt?.name && norm(v.technicianName) === norm(rt.name));
   const buildings = buildingsOf(v);
   const multi = buildings.length > 1;
   const ncsAll = listNonConformities(v);
@@ -319,7 +327,17 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   add({ key: 'escopo', render: () => <Scope /> });
   // capítulo 5 — subsistemas evidenciados na inspeção (após a caracterização)
   toc.push({ n: '5', title: 'Descrição dos subsistemas evidenciados na inspeção', key: 'subsistemas', level: 1 });
-  add({ key: 'subsistemas', render: () => <Subsystems /> });
+  if (buildings.length === 0) {
+    add({ key: 'subsistemas', render: () => <SubsystemContainer bi={0} intro startPhoto={0} /> });
+  } else {
+    // uma folha por edificação/container → o cabeçalho sai em todas as páginas e o bloco não é fatiado
+    let subPhoto = 0;
+    buildings.forEach((b, bi) => {
+      const start = subPhoto;
+      subPhoto += subsystemPhotoCount(b);
+      add({ key: bi === 0 ? 'subsistemas' : `sub_${b.id}`, subtitle: b.name || `Edificação ${bi + 1}`, render: () => <SubsystemContainer b={b} bi={bi} intro={bi === 0} startPhoto={start} /> });
+    });
+  }
   toc.push({ n: '6', title: 'Metodologia', key: 'metodo1', level: 1 },
     { n: '6.1', title: 'Inspeção visual', key: 'metodo1', level: 2 },
     { n: '6.2', title: 'Continuidade elétrica — descidas e eletrodo de aterramento', key: 'metodo1', level: 2 },
@@ -350,14 +368,26 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
     groups.forEach((d, gi) => {
       const n = `${base}.${gi + 1}`;
       const key = `f_${b?.id || 'g'}_${d.group}`;
+      const hasRes = d.group === 'aterramento' && d.grounding.length > 0;
+      // fotos de cada ensaio saem logo após o respectivo ensaio
+      const contPhotos = photoPagesFor(d, 'continuidade');
+      const resPhotos = hasRes ? photoPagesFor(d, 'resistencia') : [];
+      const lastKey = resPhotos.length ? `${key}_fr${resPhotos.length - 1}`
+        : hasRes ? `${key}_r`
+        : contPhotos.length ? `${key}_fc${contPhotos.length - 1}` : key;
       if (!multi) {
         if (gi === 0) toc[toc.length - 1].key = key;
-        toc.push({ n, title: `${GROUP_TITLE[d.group]} — ${d.group === 'aterramento' ? 'continuidade · resistência · fotos' : 'folha de ensaio · fotos'}`, key, level: 2,
-          until: d.photos.length ? `${key}_f` : d.group === 'aterramento' && d.grounding.length ? `${key}_r` : undefined });
+        toc.push({ n, title: `${GROUP_TITLE[d.group]} — ${hasRes ? 'continuidade · resistência · fotos' : 'folha de ensaio · fotos'}`, key, level: 2,
+          until: lastKey !== key ? lastKey : undefined });
       }
+      // ensaio de continuidade + relatório fotográfico de continuidade (inspeção visual, continuidade e NC)
       add({ key, subtitle: bName, render: () => <TestSheet d={d} n={n} part={d.group === 'aterramento' ? 'continuidade' : undefined} /> });
-      if (d.group === 'aterramento' && d.grounding.length) add({ key: `${key}_r`, subtitle: bName, render: () => <TestSheet d={d} n={n} part="resistencia" /> });
-      if (d.photos.length) add({ key: `${key}_f`, subtitle: bName, render: () => <PhotoSheet d={d} n={n} /> });
+      contPhotos.forEach((pg, pi) => add({ key: `${key}_fc${pi}`, subtitle: bName, render: () => <PhotoPage d={d} n={n} page={pg} first={pi === 0} /> }));
+      // ensaio de resistência de aterramento + relatório fotográfico da resistência
+      if (hasRes) {
+        add({ key: `${key}_r`, subtitle: bName, render: () => <TestSheet d={d} n={n} part="resistencia" /> });
+        resPhotos.forEach((pg, pi) => add({ key: `${key}_fr${pi}`, subtitle: bName, render: () => <PhotoPage d={d} n={n} page={pg} first={pi === 0} /> }));
+      }
     });
     if (multi && b) pages[pages.length - 1] = { ...pages[pages.length - 1], alias: `__last_${b.id}` };
   });
@@ -600,8 +630,46 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
     );
   }
 
-  function Subsystems() {
-    let photoN = 0;
+  /** Subsistemas mostrados de uma edificação (não vazios ou com medições). (função içada: usada antes, na montagem das folhas) */
+  function shownSubsystems(b: SpdaBuilding) {
+    return describeSubsystems(v, b).filter(sd => !sd.empty || allGroups.some(d => d.b?.id === b.id && d.group === sd.key));
+  }
+  /** Nº de fotos da descrição dos subsistemas de uma edificação (para numerar "Foto 5.x" de forma contínua entre as folhas). */
+  function subsystemPhotoCount(b: SpdaBuilding) {
+    return shownSubsystems(b).reduce((acc, sd) => acc + sd.items.reduce((a, it) => a + it.photos.length, 0), 0);
+  }
+  /** Grupos de fotos de um subsistema (inspeção/continuidade, resistência, NC). */
+  function photoGroupsOf(d: GroupData): Array<{ title: string; list: GroupData['photos'] }> {
+    const groups = d.group === 'aterramento'
+      ? [{ title: 'Inspeção visual e continuidade', list: d.photos.filter(p => p.source !== 'aterramento') }, { title: 'Resistência de aterramento', list: d.photos.filter(p => p.source === 'aterramento') }]
+      : [{ title: 'Inspeção visual', list: d.photos.filter(p => p.source === 'inspecao') }, { title: 'Ensaios de continuidade', list: d.photos.filter(p => p.source === 'continuidade') }];
+    if (d.group === 'aterramento') groups[0] = { ...groups[0], list: groups[0].list.filter(p => p.source !== 'registro') };
+    groups.push({ title: 'Não conformidades e melhorias', list: d.photos.filter(p => p.source === 'registro') });
+    return groups.filter(g => g.list.length);
+  }
+  type PhotoChunk = { groupTitle: string; groupCount: number; part?: string; photos: GroupData['photos'] };
+  /** Divide os grupos escolhidos em páginas de 4 fotos (título do grupo junto das fotos, com cabeçalho próprio). */
+  function chunkPhotoPages(groups: Array<{ title: string; list: GroupData['photos'] }>): PhotoChunk[] {
+    const out: PhotoChunk[] = [];
+    for (const g of groups) {
+      const n = Math.ceil(g.list.length / 4);
+      for (let i = 0; i < g.list.length; i += 4) out.push({ groupTitle: g.title, groupCount: g.list.length, part: n > 1 ? `${Math.floor(i / 4) + 1}/${n}` : undefined, photos: g.list.slice(i, i + 4) });
+    }
+    return out;
+  }
+  /** Páginas de fotos do ensaio: 'continuidade' = inspeção visual + continuidade (+ NC); 'resistencia' = resistência de aterramento.
+   *  O relatório fotográfico sai logo após o respectivo ensaio. */
+  function photoPagesFor(d: GroupData, part: 'continuidade' | 'resistencia'): PhotoChunk[] {
+    const groups = photoGroupsOf(d);
+    const selected = d.group !== 'aterramento' ? groups
+      : part === 'resistencia' ? groups.filter(g => g.title === 'Resistência de aterramento')
+      : groups.filter(g => g.title !== 'Resistência de aterramento');
+    return chunkPhotoPages(selected);
+  }
+
+  /** Uma folha por edificação/container (para o cabeçalho sair em TODAS as páginas, sem folha longa fatiada). */
+  function SubsystemContainer({ b, bi, intro, startPhoto }: { b?: SpdaBuilding; bi: number; intro: boolean; startPhoto: number }) {
+    let photoN = startPhoto;
     const art = (key: SubsystemKey, type: string, label: string) => (
       key === 'captacao' ? <AirTerminationArt type={type as AirTerminationType} label={label} className="w-full h-auto" />
         : key === 'descida' ? <DownConductorArt type={type as DownConductorType} label={label} className="w-full h-auto" />
@@ -609,15 +677,19 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
     );
     return (
       <>
-        <H1 n="5">Descrição dos subsistemas evidenciados na inspeção</H1>
-        <p className="text-[11px] leading-[1.5] text-slate-800 text-justify mb-1">
-          Descrição dos sistemas de captação, descida, aterramento e equipotencialização encontrados em campo, conforme a seleção feita
-          pelo inspetor durante a inspeção, com as características de cada tipo e o registro fotográfico do sistema existente.
-        </p>
-        {buildings.map((b, bi) => (
-          <div key={b.id}>
+        {intro && (
+          <>
+            <H1 n="5">Descrição dos subsistemas evidenciados na inspeção</H1>
+            <p className="text-[11px] leading-[1.5] text-slate-800 text-justify mb-1">
+              Descrição dos sistemas de captação, descida, aterramento e equipotencialização encontrados em campo, conforme a seleção feita
+              pelo inspetor durante a inspeção, com as características de cada tipo e o registro fotográfico do sistema existente.
+            </p>
+          </>
+        )}
+        {b && (
+          <div className="spda-avoid">
             {multi && <H2 n={`5.${bi + 1}`}>{b.name || `Edificação ${bi + 1}`}</H2>}
-            {describeSubsystems(v, b).filter(sd => !sd.empty || allGroups.some(d => d.b?.id === b.id && d.group === sd.key)).map((sd, si) => {
+            {shownSubsystems(b).map((sd, si) => {
               const n = multi ? `5.${bi + 1}.${si + 1}` : `5.${si + 1}`;
               return (
                 <div key={sd.key} className="mt-2 spda-avoid">
@@ -656,7 +728,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
               );
             })}
           </div>
-        ))}
+        )}
       </>
     );
   }
@@ -814,7 +886,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
           <Block letter="B" title="Medições e croqui dos pontos" right={`${d.grounding.length} ponto(s) · patamar ${d.grounding.every(x => x.g.method !== 'queda_potencial' || fop3Plateau(x.g)?.ok) ? 'verificado' : 'não verificado em todos'}`}>
             <GroundTable list={d.grounding} />
             <Cap>Valor adotado = leitura a 62 % (negrito). Patamar: leituras a {62 - step} % e {62 + step} % dentro de ±5 % de R62. Medição informativa (NBR 5419-3, 7.1.4).{gPhotos.length ? ` ${photoRefs(gPhotos)}.` : ''}</Cap>
-            <figure className="spda-avoid border border-slate-300 rounded p-1 bg-white mt-2 max-w-[84mm] mx-auto">
+            <figure className="spda-avoid border border-slate-300 rounded p-1 bg-white mt-2 max-w-[66mm] mx-auto">
               <FallOfPotentialDiagram step={step} />
               <Cap>Croqui — posição dos eletrodos E (ensaiado), P (potencial) e C (corrente). Eletrodos auxiliares alinhados, afastados da edificação e de outras malhas enterradas. Esquema fora de escala.</Cap>
             </figure>
@@ -825,7 +897,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
                 {d.grounding.filter(x => x.g.method === 'queda_potencial').map(x => (
                   <div key={x.g.id} className="spda-avoid border border-slate-300 rounded p-1 bg-white">
                     <p className="text-[9.5px] font-bold" style={{ color: NAVY }}>{x.code} · {x.g.point} · R62 = {fmtOhm(x.g.r62, 2)}</p>
-                    <div className={`${d.grounding.length > 1 ? 'max-w-[80%]' : 'max-w-[55%]'} mx-auto`}><PlateauChart t={x.g} print bare /></div>
+                    <div className={`${d.grounding.length > 1 ? 'max-w-[62%]' : 'max-w-[44%]'} mx-auto`}><PlateauChart t={x.g} print bare /></div>
                   </div>
                 ))}
               </div>
@@ -884,53 +956,50 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
     );
   }
 
-  function PhotoSheet({ d, n }: { d: GroupData; n: string }) {
-    const groups: Array<{ title: string; list: GroupData['photos'] }> = d.group === 'aterramento'
-      ? [{ title: 'Inspeção visual e continuidade', list: d.photos.filter(p => p.source !== 'aterramento') }, { title: 'Resistência de aterramento', list: d.photos.filter(p => p.source === 'aterramento') }]
-      : [{ title: 'Inspeção visual', list: d.photos.filter(p => p.source === 'inspecao') }, { title: 'Ensaios de continuidade', list: d.photos.filter(p => p.source === 'continuidade') }];
-    // não conformidades e melhorias registradas (fotos + comentário); sistemas existentes ficam no capítulo 5
-    if (d.group === 'aterramento') groups[0] = { ...groups[0], list: groups[0].list.filter(p => p.source !== 'registro') };
-    groups.push({ title: 'Não conformidades e melhorias', list: d.photos.filter(p => p.source === 'registro') });
+  /** Uma folha do relatório fotográfico (até 4 fotos), logo após o respectivo ensaio; cabeçalho só na 1ª folha do bloco. */
+  function PhotoPage({ d, n, page, first }: { d: GroupData; n: string; page: PhotoChunk; first: boolean }) {
     return (
       <>
-        <div className="flex items-end justify-between gap-3 mb-2">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em]" style={{ color: ACC }}>{n} · Relatório fotográfico</p>
-            <p className="font-bold text-[21px] uppercase tracking-[0.03em] leading-tight" style={{ color: NAVY }}>{GROUP_TITLE[d.group]}</p>
+        {first && (
+          <>
+            <div className="flex items-end justify-between gap-3 mb-2">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em]" style={{ color: ACC }}>{n} · Relatório fotográfico</p>
+                <p className="font-bold text-[21px] uppercase tracking-[0.03em] leading-tight" style={{ color: NAVY }}>{GROUP_TITLE[d.group]}</p>
+              </div>
+              <span className="text-[12px] font-bold text-slate-800 border border-slate-300 bg-slate-50 rounded px-3 py-1">{d.photos.length} foto(s)</span>
+            </div>
+            <FieldGrid cols={3} className="mb-1">
+              <Field label="Edificação" value={d.b?.name} />
+              <Field label="Subsistema" value={GROUP_TITLE[d.group]} />
+              <Field label="Data do registro" value={formatDateBR(v.inspectionDate)} mono />
+            </FieldGrid>
+          </>
+        )}
+        <div className="mt-3 spda-avoid">
+          <div className="flex justify-between items-center text-white px-3 py-1.5 rounded-sm mb-2" style={{ background: NAVY }}>
+            <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em]">{page.groupTitle}{page.part ? ` (${page.part})` : ''}</p>
+            <span className="text-[10.5px] tracking-wide text-white/90">{page.groupCount} foto(s)</span>
           </div>
-          <span className="text-[12px] font-bold text-slate-800 border border-slate-300 bg-slate-50 rounded px-3 py-1">{d.photos.length} foto(s)</span>
+          <div className="grid grid-cols-2 gap-3">
+            {page.photos.map(p => {
+              const code = p.source === 'inspecao' ? p.key.split('_')[0] : p.source === 'registro' ? p.origin.match(/[A-Z]{3}-(?:NC|M)-\d+/)?.[0] : p.origin.match(/[A-Z]{3}-[CR]\d+/)?.[0] || (p.source === 'aterramento' ? d.grounding.find(x => (x.g.photos || []).some(y => y.id === p.key))?.code : '');
+              return (
+                <figure key={p.key} className="spda-avoid border border-slate-300 rounded p-2.5 bg-white">
+                  {code && <span className="inline-block text-[10.5px] font-mono font-bold text-white px-1.5 py-0.5 rounded-sm mb-1.5" style={{ background: NAVY }}>{code}</span>}
+                  <div className="h-[52mm] flex items-center justify-center bg-white overflow-hidden">
+                    <img src={p.url} alt={p.caption} className="max-w-full max-h-full object-contain" />
+                  </div>
+                  <figcaption className="mt-2 text-[11px] leading-snug">
+                    <p className="text-slate-800"><b className="text-slate-900">Foto {p.n} —</b> {p.caption || p.origin}</p>
+                    <p className="text-slate-500">{!p.caption ? (p.when || '') : p.source === 'inspecao' ? `Inspeção visual · ${code}` : p.source === 'registro' || p.source === 'sistema' ? `${p.origin}${p.when ? ` · ${p.when}` : ''}` : p.source === 'continuidade' ? `Continuidade · ${code}${p.when ? ` · ${p.when}` : ''}` : `Resistência · ${code}${p.when ? ` · ${p.when}` : ''}`}</p>
+                    {p.detail && <p className={`font-semibold ${p.tone === 'bad' ? 'text-red-700' : p.tone === 'ok' ? 'text-emerald-700' : 'text-sky-700'}`}>{p.detail}</p>}
+                  </figcaption>
+                </figure>
+              );
+            })}
+          </div>
         </div>
-        <FieldGrid cols={3} className="mb-1">
-          <Field label="Edificação" value={d.b?.name} />
-          <Field label="Subsistema" value={GROUP_TITLE[d.group]} />
-          <Field label="Data do registro" value={formatDateBR(v.inspectionDate)} mono />
-        </FieldGrid>
-        {groups.filter(g => g.list.length).map(g => (
-          <div key={g.title} className="mt-4">
-            <div className="flex justify-between items-center text-white px-3 py-1.5 rounded-sm mb-2" style={{ background: NAVY }}>
-              <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em]">{g.title}</p>
-              <span className="text-[10.5px] tracking-wide text-white/90">{g.list.length} foto(s)</span>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              {g.list.map(p => {
-                const code = p.source === 'inspecao' ? p.key.split('_')[0] : p.source === 'registro' ? p.origin.match(/[A-Z]{3}-(?:NC|M)-\d+/)?.[0] : p.origin.match(/[A-Z]{3}-[CR]\d+/)?.[0] || (p.source === 'aterramento' ? d.grounding.find(x => (x.g.photos || []).some(y => y.id === p.key))?.code : '');
-                return (
-                  <figure key={p.key} className="spda-avoid border border-slate-300 rounded p-2.5 bg-white">
-                    {code && <span className="inline-block text-[10.5px] font-mono font-bold text-white px-1.5 py-0.5 rounded-sm mb-1.5" style={{ background: NAVY }}>{code}</span>}
-                    <div className="h-[52mm] flex items-center justify-center bg-white overflow-hidden">
-                      <img src={p.url} alt={p.caption} className="max-w-full max-h-full object-contain" />
-                    </div>
-                    <figcaption className="mt-2 text-[11px] leading-snug">
-                      <p className="text-slate-800"><b className="text-slate-900">Foto {p.n} —</b> {p.caption || p.origin}</p>
-                      <p className="text-slate-500">{!p.caption ? (p.when || '') : p.source === 'inspecao' ? `Inspeção visual · ${code}` : p.source === 'registro' || p.source === 'sistema' ? `${p.origin}${p.when ? ` · ${p.when}` : ''}` : p.source === 'continuidade' ? `Continuidade · ${code}${p.when ? ` · ${p.when}` : ''}` : `Resistência · ${code}${p.when ? ` · ${p.when}` : ''}`}</p>
-                      {p.detail && <p className={`font-semibold ${p.tone === 'bad' ? 'text-red-700' : p.tone === 'ok' ? 'text-emerald-700' : 'text-sky-700'}`}>{p.detail}</p>}
-                    </figcaption>
-                  </figure>
-                );
-              })}
-            </div>
-          </div>
-        ))}
       </>
     );
   }
@@ -987,7 +1056,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
         <Para text={techText(v, 'recomendacoes')} />
 
         <H1 n="9">Conclusão e parecer técnico</H1>
-        <VerdictPanel verdict={verdict} label={`SPDA ${VERDICT_SHORT[verdict]}`}><Para text={techText(v, 'conclusao')} /></VerdictPanel>
+        <VerdictPanel verdict={verdict} label={`${v.stampTerm?.trim() || 'SPDA'} ${VERDICT_SHORT[verdict]}`}><Para text={techText(v, 'conclusao')} /></VerdictPanel>
         <Cap>Os resultados referem-se exclusivamente às condições observadas na data da inspeção. Partes ocultas ou inacessíveis (eletrodos enterrados, armaduras) foram avaliadas indiretamente pelos ensaios de continuidade.</Cap>
 
         <H1 n="10">Responsabilidade técnica e anexos</H1>
@@ -1006,19 +1075,29 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
             </tbody>
           </table>
         </div>
-        <div className="spda-avoid grid grid-cols-2 gap-10 pt-14 text-center text-[11px]">
-          <div>
-            <div className="border-t border-slate-500 pt-1 font-bold">{v.technicianName || 'Técnico de campo'}</div>
-            <div className="text-slate-600">{[v.technicianTitle, v.technicianCrea].filter(Boolean).join(' — ')}</div>
-            <div className="text-slate-500">Execução da inspeção e dos ensaios</div>
-          </div>
-          <div>
+        {sameTech ? (
+          // executor dos ensaios = responsável técnico: uma única assinatura (a do RT)
+          <div className="spda-avoid pt-14 text-center text-[11px] max-w-[85mm] mx-auto">
             {rt?.signatureUrl && <img src={rt.signatureUrl} alt="Assinatura do responsável técnico" className="h-12 mx-auto object-contain -mb-1" />}
             <div className="border-t border-slate-500 pt-1 font-bold">{rt?.name || 'Responsável técnico'}</div>
             <div className="text-slate-600">{rtLine}</div>
-            <div className="text-slate-500">{company?.name}</div>
+            <div className="text-slate-500">Execução da inspeção e dos ensaios · Responsável técnico{company?.name ? ` · ${company.name}` : ''}</div>
           </div>
-        </div>
+        ) : (
+          <div className="spda-avoid grid grid-cols-2 gap-10 pt-14 text-center text-[11px]">
+            <div>
+              <div className="border-t border-slate-500 pt-1 font-bold">{v.technicianName || 'Técnico de campo'}</div>
+              <div className="text-slate-600">{[v.technicianTitle, v.technicianCrea].filter(Boolean).join(' — ')}</div>
+              <div className="text-slate-500">Execução da inspeção e dos ensaios</div>
+            </div>
+            <div>
+              {rt?.signatureUrl && <img src={rt.signatureUrl} alt="Assinatura do responsável técnico" className="h-12 mx-auto object-contain -mb-1" />}
+              <div className="border-t border-slate-500 pt-1 font-bold">{rt?.name || 'Responsável técnico'}</div>
+              <div className="text-slate-600">{rtLine}</div>
+              <div className="text-slate-500">{company?.name}</div>
+            </div>
+          </div>
+        )}
       </>
     );
   }
@@ -1069,11 +1148,19 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   return (
     <div className="text-slate-800 text-[11.5px]">
       <style>{RT_PRINT_CSS}</style>
-      {pages.map((p, i) => (
-        <Sheet key={p.key} ctx={ctx} folha={i + 1} subtitle={p.subtitle} first={i === 0}>
-          {p.render(i + 1)}
-        </Sheet>
-      ))}
+      {/* tabela só para o print: thead/tfoot se repetem em toda folha e dão as margens do topo/base
+          sem o cabeçalho/rodapé automático do navegador */}
+      <table className="rt-doc w-full border-collapse">
+        <thead><tr><td className="p-0"><div className="rt-top-spacer" aria-hidden="true" /></td></tr></thead>
+        <tfoot><tr><td className="p-0"><div className="rt-bottom-spacer" aria-hidden="true" /></td></tr></tfoot>
+        <tbody><tr><td className="p-0">
+          {pages.map((p, i) => (
+            <Sheet key={p.key} ctx={ctx} folha={i + 1} subtitle={p.subtitle} first={i === 0}>
+              {p.render(i + 1)}
+            </Sheet>
+          ))}
+        </td></tr></tbody>
+      </table>
     </div>
   );
 };

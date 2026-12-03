@@ -516,6 +516,47 @@ Banco — `supabase/modules/acessos.sql` (executar uma vez no SQL Editor, depois
 - A "Data de Validade da Calibração" deixou de ser obrigatória e não tem limite de data: aceita qualquer período
   (inclusive em branco). Os demais campos marcados com * continuam obrigatórios.
 
+## 10.0.70 (APK SPDA versionCode 55) — uma assinatura quando executor = responsável técnico
+- Quando o **executor dos ensaios** e o **responsável técnico** são a **mesma pessoa** (mesmo nome), o relatório
+  técnico e o laudo mostram **apenas uma assinatura** (a do RT), centralizada, com a função combinada
+  ("Execução da inspeção e dos ensaios · Responsável técnico"). Com pessoas diferentes, continuam as duas assinaturas.
+
+## 10.0.69 (APK SPDA versionCode 54) — rodapé mais baixo e carimbo final editável
+- Os **dados da empresa no rodapé** ficaram um pouco **mais baixos** (mais próximos da margem inferior da folha).
+- Novo campo na aba **Dados → "Título dos documentos": "Termo do carimbo final"** — permite trocar o **"SPDA"** do
+  carimbo final (ex.: "ATERRAMENTO APROVADO"); em branco, usa "SPDA". É independente da sigla do número (RT/Inspeção).
+
+## 10.0.68 (APK SPDA versionCode 53) — relatório fotográfico após cada ensaio + correções de paginação
+- O **relatório fotográfico de cada ensaio sai logo após o respectivo ensaio**: ensaio de continuidade → fotos de
+  continuidade; ensaio de resistência de aterramento → fotos de resistência.
+- As fotos passaram a **páginas de 4 (2×2)**, cada folha com **cabeçalho próprio** e o **título do grupo junto das
+  fotos** (o título "Resistência de aterramento" não fica mais separado das fotos).
+- A folha do **ensaio de resistência de aterramento** ficou mais compacta (croqui e curvas menores) para o **rodapé
+  não cair na página seguinte**.
+
+## 10.0.67 (APK SPDA versionCode 52) — cabeçalho em todas as páginas da descrição dos subsistemas
+- A descrição dos subsistemas (seção 5) era **uma folha única e longa**; ao gerar o PDF por "Compartilhar PDF" ela
+  era fatiada em várias páginas e o **cabeçalho só aparecia na primeira**.
+- Agora **cada edificação/container é uma folha própria** (com seu cabeçalho Documento/Rev./Folha), então o
+  cabeçalho sai em **todas as páginas** e o bloco do container nunca é cortado. A numeração "Foto 5.x" continua
+  contínua entre as folhas.
+- Vale para o "Compartilhar PDF", o "Visualizar PDF/Imprimir" e o PDF nativo do app.
+
+## 10.0.66 (APK SPDA versionCode 51) — título do container junto do seu conteúdo
+- Na descrição dos subsistemas (seção 5), **o bloco inteiro de cada container (título + texto + figuras + fotos)
+  não quebra mais entre páginas**: antes o título (ex.: "5.2 Container N°2", "5.4 Container N° 4, 5 e 6") ficava
+  sozinho no fim de uma página e o conteúdo caía na página seguinte.
+- Verificado no relatório real: cada container ocupa ~120 mm (cabe folgado em uma página), então passa a ir
+  sempre junto.
+
+## 10.0.65 (APK SPDA versionCode 50) — remover cabeçalho/rodapé do navegador mantendo as margens
+- A linha de **data/título** no topo e a **URL (jvmlab.com.br)** no pé eram o cabeçalho/rodapé automático do
+  navegador, que reaparecem quando a página tem margem no topo/base.
+- Solução: a margem do topo/base da página virou **0** (tira o cabeçalho/rodapé do navegador) e as margens do
+  conteúdo passaram a vir de um **thead/tfoot** que o navegador **repete em todas as folhas** — inclusive nas
+  páginas de continuação de uma seção longa. Assim o texto **não cola mais no topo** e a data/URL **não aparecem**.
+- Vale para o PDF nativo do app e para o "Visualizar PDF" da web.
+
 ## 10.0.64 (APK SPDA versionCode 49) — correções de paginação do relatório técnico e fotográfico
 - **Margem superior:** restaurada a margem da página (margem 0 estava deixando o texto colado no topo nas páginas
   de continuação de seções longas, como a descrição dos subsistemas). Como efeito, no **navegador (Visualizar PDF

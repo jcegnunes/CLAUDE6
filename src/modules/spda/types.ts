@@ -301,6 +301,8 @@ export interface SpdaInspection {
   reportTitle?: string;
   /** Sigla do número no relatório técnico (RT e Inspeção); em branco usa "SPDA" — opcional */
   reportSigla?: string;
+  /** Termo do carimbo final do relatório (ex.: "SPDA" em "SPDA APROVADO"); em branco usa "SPDA" — opcional */
+  stampTerm?: string;
 
   // ordem de serviço (cadastro de OS da plataforma)
   serviceOrderId?: string;

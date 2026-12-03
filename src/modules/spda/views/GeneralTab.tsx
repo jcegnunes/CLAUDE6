@@ -169,8 +169,11 @@ export const GeneralTab: React.FC<Props> = ({ value: v, onChange, readOnly }) =>
           </Field>
         </div>
         <div className="mt-3 sm:max-w-[18rem]">
-          <Field label="Sigla do relatório (nº em RT e Inspeção)" hint={'Em branco: usa "SPDA". Ex.: ATM → ATM-2026-0001'}>
+          <Field label="Sigla do relatório (nº em RT e Inspeção)" hint={'Em branco: usa "SPDA". Ex.: ATR → ATR-2026-0001'}>
             <input className={inputCls} placeholder="SPDA" value={v.reportSigla || ''} onChange={e => onChange({ reportSigla: e.target.value })} />
+          </Field>
+          <Field label="Termo do carimbo final" hint={'Em branco: usa "SPDA". Ex.: ATERRAMENTO → carimbo "ATERRAMENTO APROVADO"'}>
+            <input className={inputCls} placeholder="SPDA" value={v.stampTerm || ''} onChange={e => onChange({ stampTerm: e.target.value })} />
           </Field>
         </div>
         <p className="text-[11px] text-slate-500 mt-2">Personalize o cabeçalho do laudo e a capa do relatório. Deixe em branco para manter o padrão.</p>
