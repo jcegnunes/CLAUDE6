@@ -162,12 +162,10 @@ const Sheet: React.FC<{ ctx: Ctx; folha: number; subtitle?: string; first?: bool
       {/* a capa (folha 01) não leva cabeçalho nem rodapé */}
       {!first && (
         <div className="flex items-center justify-between gap-4 pb-2 mb-3 border-b" style={{ borderColor: NAVY }}>
-          <div className="flex items-center gap-2.5 min-w-0">
-            {c?.logoUrl
-              ? <img src={c.logoUrl} alt={c.name} className="max-h-10 max-w-[80px] object-contain shrink-0" />
-              : <span className="w-10 h-10 rounded-md flex items-center justify-center text-white font-black text-[11px] shrink-0" style={{ background: NAVY }}>JVM</span>}
-            <p className="text-[12px] font-bold leading-tight" style={{ color: NAVY }}>{ctx.reportTitle}</p>
-          </div>
+          {c?.logoUrl
+            ? <img src={c.logoUrl} alt={c.name} className="max-h-10 max-w-[80px] object-contain shrink-0" />
+            : <span className="w-10 h-10 rounded-md flex items-center justify-center text-white font-black text-[11px] shrink-0" style={{ background: NAVY }}>JVM</span>}
+          <p className="flex-1 min-w-0 text-center text-[12px] font-bold leading-tight px-2" style={{ color: NAVY }}>{ctx.reportTitle}</p>
           <table className="border-collapse shrink-0 text-[10.5px]">
             <tbody>
               <tr className="bg-slate-100 text-slate-600 uppercase tracking-[0.08em] text-[9.5px]">
@@ -384,7 +382,6 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
             : <span className="w-16 h-16 rounded-lg flex items-center justify-center text-white font-black text-[15px]" style={{ background: NAVY }}>JVM</span>}
           <div>
             <p className="font-bold text-[18px]" style={{ color: NAVY }}>{company?.name || 'Empresa'}</p>
-            {company?.legalName && company.legalName !== company.name && <p className="text-[11px] text-slate-600">{company.legalName}</p>}
             {company?.cnpj && <p className="text-[11px] text-slate-500">{docLabel(company.cnpj)} {company.cnpj}</p>}
             {companyAddress && <p className="text-[11px] text-slate-500">{companyAddress}</p>}
           </div>

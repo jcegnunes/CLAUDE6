@@ -10,8 +10,8 @@ android {
         applicationId "br.com.jvmengenharia.jvmspda"
         minSdk 24
         targetSdk 35
-        versionCode 47
-        versionName "10.0.62"
+        versionCode 48
+        versionName "10.0.63"
     }
 
     buildTypes {

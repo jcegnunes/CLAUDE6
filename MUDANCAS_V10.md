@@ -516,6 +516,11 @@ Banco — `supabase/modules/acessos.sql` (executar uma vez no SQL Editor, depois
 - A "Data de Validade da Calibração" deixou de ser obrigatória e não tem limite de data: aceita qualquer período
   (inclusive em branco). Os demais campos marcados com * continuam obrigatórios.
 
+## 10.0.63 (APK SPDA versionCode 48) — capa sem razão social e título centralizado no cabeçalho
+- **Capa:** removida a linha da razão social ("JVM ENGENHARIA LTDA"); ficam logo, nome, CNPJ e endereço.
+- **Cabeçalho das demais páginas:** o título do relatório fica **centralizado** no espaço entre a logo (à esquerda)
+  e o quadro Documento/Rev./Folha (à direita).
+
 ## 10.0.62 (APK SPDA versionCode 47) — ícones no rodapé da empresa
 - No rodapé do relatório técnico, cada dado da empresa agora tem seu **ícone**: 🌐 site · 📷 Instagram · ✉️ e-mail ·
   📱 telefone/WhatsApp.
