@@ -83,7 +83,7 @@ describe('Folha de tabulação', () => {
     const b = v.buildings![0];
     expect(sheetTests(v, b, 'descida').map(t => t.from)).toEqual(['D1', 'D2']);
     expect(defaultSheetObs(v, b, 'descida')).toMatch(/inferior ou igual a 200 mΩ/);
-    expect(defaultSheetObs(v, b, 'aterramento')).toMatch(/1 trecho\(s\) acima de 200 mΩ: ATE-C01 \(A1 → A2: 250 mΩ\)/);
+    expect(defaultSheetObs(v, b, 'aterramento')).toMatch(/1 trecho\(s\) não conforme\(s\): ATE-C01 \(A1 → A2: 250 mΩ\)/);
     expect(defaultSheetObs(v, b, 'captacao')).toMatch(/não realizadas/);
     // NC do checklist do componente entra nas observações
     const comNc = base({ continuity: [t1, t2], checklist: [{ itemId: 'DES-04', status: 'NC', obs: 'Descida D2 rompida', buildingId: 'b1' }] });

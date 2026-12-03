@@ -12,7 +12,7 @@ import { readCompanyInfo } from '../repository';
 import {
   BUILDING_TYPE_LABEL, INSPECTION_KIND_LABEL, levelParams, protectionLabel, answerOf, buildingArea,
   buildingPerimeter, buildingsOf, continuityCode, continuityStatus, fmtMilliOhm, fmtOhm, formatCoordinates, fop3Plateau, groundingValue,
-  isPerBuilding, listImprovements, airTerminationText, downConductorText, groundingSystemText, listNonConformities, mapUrl, minDownConductors, nextInspectionDate, probeDistances, spdaKindText,
+  isPerBuilding, listImprovements, airTerminationText, downConductorText, groundingSystemText, listNonConformities, mapUrl, minDownConductors, nextInspectionDate, probeDistances, reportNumber, spdaKindText,
   type ContinuityGroup, type Improvement, type NonConformity, type Verdict
 } from '../rules';
 import type { GroundingTest, SpdaBuilding, SpdaInspection } from '../types';
@@ -137,18 +137,21 @@ const VerdictPanel: React.FC<{ verdict: ShownResult; label?: string; children: R
 /* Impressão: margens do modelo, fundo branco e rodapé no pé de cada folha. */
 const RT_PRINT_CSS = `
 @media print {
-  @page { size: A4 portrait; margin: 11mm 13mm 9mm 13mm; }
+  /* margem 0 remove o cabeçalho/rodapé automático do navegador (data e título); as margens do conteúdo ficam no padding de cada folha */
+  @page { size: A4 portrait; margin: 0; }
   html, body { background: #ffffff !important; }
-  .rt-page { min-height: 274mm; }
-  .rt-page.rt-cover { min-height: 275mm; }
+  .rt-page { min-height: 294mm; box-sizing: border-box !important; padding: 11mm 13mm 9mm 13mm !important; }
+  .rt-page.rt-cover { min-height: 294mm; }
 }`;
 
 type Ctx = {
   v: SpdaInspection; company: ReturnType<typeof readCompanyInfo>; docNo: string; rev: string; total: number; buildingsTxt: string;
 };
 /** Folha: cabeçalho (empresa · título · documento/rev./folha), conteúdo e rodapé no pé da folha. */
-const Sheet: React.FC<{ ctx: Ctx; folha: number; subtitle?: string; first?: boolean; children: React.ReactNode }> = ({ ctx, folha, subtitle, first, children }) => {
+const Sheet: React.FC<{ ctx: Ctx; folha: number; subtitle?: string; first?: boolean; children: React.ReactNode }> = ({ ctx, folha, first, children }) => {
   const c = ctx.company;
+  // rodapé com os dados cadastrados da empresa (site e redes sociais), em vez do endereço de hospedagem
+  const contact = [c?.website, c?.instagram, c?.phone, c?.email].map(x => x?.trim()).filter(Boolean).join('  ·  ');
   return (
     <section className={`rt-page ${first ? 'rt-cover' : 'spda-break'} flex flex-col pt-1 pb-1`}>
       {/* a capa (folha 01) não leva cabeçalho nem rodapé */}
@@ -162,10 +165,6 @@ const Sheet: React.FC<{ ctx: Ctx; folha: number; subtitle?: string; first?: bool
               <p className="text-[12.5px] font-bold" style={{ color: NAVY }}>{c?.name || 'Empresa'}</p>
               {c?.cnpj && <p className="text-[10px] text-slate-500">{docLabel(c.cnpj)} {c.cnpj}</p>}
             </div>
-          </div>
-          <div className="text-center text-[10.5px] text-slate-500 leading-snug pt-0.5 min-w-0">
-            <p>Relatório técnico de inspeção e ensaios do SPDA</p>
-            <p>{subtitle || ctx.buildingsTxt}</p>
           </div>
           <table className="border-collapse shrink-0 text-[10.5px]">
             <tbody>
@@ -182,9 +181,12 @@ const Sheet: React.FC<{ ctx: Ctx; folha: number; subtitle?: string; first?: bool
       )}
       <div className="flex-1">{children}</div>
       {!first && (
-        <div className="flex justify-between gap-3 border-t border-slate-300 pt-1 mt-3 text-[10px] text-slate-500">
-          <span>{[ctx.v.serviceOrderNumber, `Inspeção ${ctx.v.number}`].filter(Boolean).join(' · ')}</span>
-          <span>Este documento só pode ser reproduzido na íntegra.</span>
+        <div className="border-t border-slate-300 pt-1 mt-3 text-[10px] text-slate-500">
+          <div className="flex justify-between gap-3">
+            <span>{[ctx.v.serviceOrderNumber, `Inspeção ${reportNumber(ctx.v.number, ctx.v.reportSigla)}`].filter(Boolean).join(' · ')}</span>
+            <span>Este documento só pode ser reproduzido na íntegra.</span>
+          </div>
+          {contact && <p className="text-center text-slate-400 mt-0.5 truncate">{contact}</p>}
         </div>
       )}
     </section>
@@ -196,7 +198,7 @@ export type GroupData = {
   group: ContinuityGroup; b?: SpdaBuilding;
   items: Array<{ id: string; title: string; reference: string; status: string; obs?: string; photos: number[] }>;
   c: number; nc: number; na: number;
-  tests: Array<{ code: string; label: string; ohm: number | null; ok: boolean; photos: number[] }>;
+  tests: Array<{ code: string; label: string; ohm: number | null; open: boolean; ok: boolean; photos: number[] }>;
   grounding: Array<{ code: string; g: GroundingTest; photos: number[] }>;
   ncs: NonConformity[]; improvements: Improvement[]; verdict: Verdict; result: ShownResult; resultText: string; photos: Array<PhotoEntry & { n: number }>; when: string;
   /** subsistema avaliado: item do checklist avaliado, medição com valor, aterramento medido, NC ou melhoria registrada */
@@ -212,7 +214,7 @@ export function groupData(v: SpdaInspection, b: SpdaBuilding | undefined, group:
     return { id: i.id, title: i.title, reference: i.reference.replace(/^ABNT /, '').replace(/^NBR 5419-3:2026,\s*/, ''), status: a.status, obs: a.obs, photos: numOf(p => p.source === 'inspecao' && p.key.startsWith(`${i.id}_`)) };
   }).filter(x => x.status);
   const tests = sheetTests(v, b, group).map(t => ({
-    code: continuityCode(v.continuity, t), label: `${t.from || '?'} → ${t.to || '?'}`, ohm: t.resistanceOhm ?? null,
+    code: continuityCode(v.continuity, t), label: `${t.from || '?'} → ${t.to || '?'}`, ohm: t.resistanceOhm ?? null, open: !!t.openCircuit,
     ok: continuityStatus(t) === 'conforme', photos: numOf(p => p.source === 'continuidade' && (t.photos || []).some(x => x.id === p.key))
   }));
   const grounding = group === 'aterramento'
@@ -235,7 +237,7 @@ export function groupData(v: SpdaInspection, b: SpdaBuilding | undefined, group:
     result: subsystemResult(v, b?.id, group, verdict),
     resultText: subsystemText(v, 'res', b?.id, group, defaultSubsystemResultText(group, subsystemResult(v, b?.id, group, verdict), ncs.length)),
     photos, when: stamps[0] || '',
-    hasData: items.length > 0 || tests.some(t => t.ohm !== null) || grounding.length > 0 || ncs.length > 0 || improvements.length > 0
+    hasData: items.length > 0 || tests.some(t => t.ohm !== null || t.open) || grounding.length > 0 || ncs.length > 0 || improvements.length > 0
   };
 }
 
@@ -251,7 +253,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   const order = (() => { try { return listOrders().find(o => o.id === v.serviceOrderId); } catch { return undefined; } })();
   const art = order?.artNumber?.trim() || 'nº a preencher';
   const local = [v.address, v.city && `${v.city}${v.state ? `/${v.state}` : ''}`].filter(Boolean).join(' — ');
-  const docNo = `RT-${laudoNumber(v)}`;
+  const docNo = `RT-${reportNumber(laudoNumber(v), v.reportSigla)}`;
   const rev = '00';
   const emissao = laudoIssued(v).date;
   const proxima = formatDateBR(nextInspectionDate(v));
@@ -359,7 +361,6 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   function Cover() {
     return (
       <div className="flex flex-col min-h-[255mm] relative">
-        <div className="-mx-1 h-2 rounded-sm" style={{ background: NAVY, boxShadow: `0 3px 0 ${ACC}` }} />
         <div className="flex items-start justify-between gap-3 mt-9">
           <div className="flex items-center gap-3">
             {company?.logoUrl
@@ -390,7 +391,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
             <p className="text-[17px] font-black tracking-[0.06em]">{VERDICT_SHORT[verdict]}</p>
           </div>
           <Field label="Ordem de serviço" value={v.serviceOrderNumber} mono />
-          <Field label="Inspeção" value={v.number} mono />
+          <Field label="Inspeção" value={reportNumber(v.number, v.reportSigla)} mono />
           <Field label="Tipo de inspeção" value={kindTxt} />
           <Field label="Data da inspeção" value={formatDateBR(v.inspectionDate)} mono />
           <Field label="Data de emissão" value={formatDateBR(emissao)} mono />
@@ -850,7 +851,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
                     {d.tests.map(t => (
                       <tr key={t.code} className={t.ok ? '' : 'bg-red-50'}>
                         <td className={`${td} font-mono whitespace-nowrap`}>{t.code}</td><td className={`${td} !text-[10px]`}>{t.label}</td>
-                        <td className={`${td} text-right font-mono whitespace-nowrap`}>{t.ohm !== null ? mOhm(t.ohm) : '—'}</td>
+                        <td className={`${td} text-right font-mono whitespace-nowrap`}>{t.open ? 'aberto' : t.ohm !== null ? mOhm(t.ohm) : '—'}</td>
                         <td className={`${td} font-bold ${t.ok ? 'text-emerald-700' : 'text-red-700'}`}>{t.ok ? 'Aprovado' : 'Reprovado'}</td>
                       </tr>
                     ))}

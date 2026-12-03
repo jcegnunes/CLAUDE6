@@ -37,6 +37,13 @@ export const FALL_OF_POTENTIAL_TOLERANCE = 0.05;
 export const NUMBER_PREFIX = 'SPDA-';
 export const NORM_LABEL = 'ABNT NBR 5419:2026';
 
+/** Troca a sigla "SPDA" do número (ex.: SPDA-2026-0001 → ATM-2026-0001). Em branco, mantém o número. */
+export function reportNumber(raw: string, sigla?: string): string {
+  const s = sigla?.trim();
+  if (!s || !raw.startsWith(NUMBER_PREFIX)) return raw;
+  return `${s}-${raw.slice(NUMBER_PREFIX.length)}`;
+}
+
 export const PROTECTION_LEVEL_LABEL: Record<ProtectionLevel, string> = {
   I: 'Nível I', II: 'Nível II', III: 'Nível III', IV: 'Nível IV'
 };
@@ -181,10 +188,17 @@ export function effectiveLimit(_t?: ContinuityTest): number {
 }
 
 export function continuityStatus(t: ContinuityTest): TestStatus {
+  // circuito aberto: sem continuidade → reprova, independentemente do valor
+  if (t.openCircuit) return 'nao_conforme';
   if (!isNum(t.resistanceOhm)) return 'pendente';
   const limit = effectiveLimit(t);
   if (limit === null) return 'pendente';
   return t.resistanceOhm <= limit + 1e-12 ? 'conforme' : 'nao_conforme';
+}
+
+/** Texto do valor da continuidade para exibição: "circuito aberto" ou o valor medido em mΩ. */
+export function continuityValueText(t: ContinuityTest): string {
+  return t.openCircuit ? 'circuito aberto' : fmtMilliOhm(t.resistanceOhm);
 }
 
 /** Corrente de ensaio fora da faixa de F.1.3.1 (1 A a 5 A). */
@@ -434,7 +448,9 @@ export function listNonConformities(insp: WithBuildings): NonConformity[] {
       const kind = kindOf(t);
       out.push({
         source: 'continuidade', subsystem: t.subsystem,
-        description: `Continuidade (${CONTINUITY_KIND_SHORT[kind]}) ${t.from || '?'} → ${t.to || '?'}: ${fmtMilliOhm(t.resistanceOhm)} (limite ${fmtMilliOhm(effectiveLimit(t))})`,
+        description: t.openCircuit
+          ? `Continuidade (${CONTINUITY_KIND_SHORT[kind]}) ${t.from || '?'} → ${t.to || '?'}: circuito aberto (sem continuidade)`
+          : `Continuidade (${CONTINUITY_KIND_SHORT[kind]}) ${t.from || '?'} → ${t.to || '?'}: ${fmtMilliOhm(t.resistanceOhm)} (limite ${fmtMilliOhm(effectiveLimit(t))})`,
         reference: 'NBR 5419-3:2026, Anexo F (≤ 0,2 Ω, F.4.4)',
         obs: t.obs, buildingId: t.buildingId, buildingName: buildingNameOf(insp, t.buildingId)
       });

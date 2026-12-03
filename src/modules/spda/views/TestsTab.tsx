@@ -106,11 +106,13 @@ const ContinuityRow: React.FC<{ t: ContinuityTest; code: string; buildingName?: 
   const caption = `${code} · ${CONTINUITY_GROUP_INFO[continuityGroupOf(t)].label}${buildingName ? ` · ${buildingName}` : ''} — continuidade ${t.from || 'ponto'} → ${t.to || 'ponto'}`;
   const status = continuityStatus(t);
   const limit = fmtMilliOhm(CONTINUITY_LIMIT_OHM);
-  const detail = status === 'conforme'
-    ? <>Valor medido <b>{fmtMilliOhm(t.resistanceOhm)}</b> ≤ {limit} — dentro do critério (NBR 5419-3:2026, F.4.4).</>
-    : status === 'nao_conforme'
-      ? <>Valor medido <b>{fmtMilliOhm(t.resistanceOhm)}</b> &gt; {limit} — acima do limite; entra como não conformidade no laudo.</>
-      : <>Aguardando o valor medido. Critério: ≤ {limit}.</>;
+  const detail = t.openCircuit
+    ? <><b>Circuito aberto</b> — sem continuidade entre os pontos; entra como não conformidade no laudo.</>
+    : status === 'conforme'
+      ? <>Valor medido <b>{fmtMilliOhm(t.resistanceOhm)}</b> ≤ {limit} — dentro do critério (NBR 5419-3:2026, F.4.4).</>
+      : status === 'nao_conforme'
+        ? <>Valor medido <b>{fmtMilliOhm(t.resistanceOhm)}</b> &gt; {limit} — acima do limite; entra como não conformidade no laudo.</>
+        : <>Aguardando o valor medido. Critério: ≤ {limit}.</>;
   return (
     <div className={`border border-l-[6px] rounded-xl p-3 space-y-2 ${editing ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200'} ${RESULT_ACCENT[status]}`}>
       <ContinuityIdentity t={t} code={code} buildingName={buildingName} />
@@ -131,15 +133,15 @@ const ContinuityRow: React.FC<{ t: ContinuityTest; code: string; buildingName?: 
         </label>
         <div className="text-[10px] text-slate-500">Valor medido (mΩ)
           <div className="flex items-center gap-1">
-            <DecimalField className={smallInput} disabled={readOnly} value={toMilli(t.resistanceOhm)} onChange={n => set({ resistanceOhm: fromMilli(n), reading: undefined })} ariaLabel="Resistência medida (mΩ)" />
-            {!readOnly && (
+            <DecimalField className={smallInput} disabled={readOnly || !!t.openCircuit} value={toMilli(t.resistanceOhm)} onChange={n => set({ resistanceOhm: fromMilli(n), reading: undefined })} ariaLabel="Resistência medida (mΩ)" placeholder={t.openCircuit ? 'aberto' : undefined} />
+            {!readOnly && !t.openCircuit && (
               <BleMeasureButton
                 testName={code}
                 preferredSerial={instrumentSerial}
                 onUse={(value, currentA, reading) => set({ resistanceOhm: value, currentA, reading })}
               />
             )}
-            {!readOnly && (
+            {!readOnly && !t.openCircuit && (
               <ReadingCaptureButton
                 unit="mΩ"
                 caption={caption}
@@ -149,6 +151,15 @@ const ContinuityRow: React.FC<{ t: ContinuityTest; code: string; buildingName?: 
           </div>
         </div>
       </div>
+      <label className={`flex items-center gap-2 text-[11px] font-semibold rounded-lg border px-2.5 py-1.5 ${t.openCircuit ? 'bg-red-50 border-red-200 text-red-800' : 'bg-slate-50 border-slate-200 text-slate-700'} ${readOnly ? 'opacity-70' : 'cursor-pointer'}`}>
+        <input
+          type="checkbox"
+          disabled={readOnly}
+          checked={!!t.openCircuit}
+          onChange={e => set(e.target.checked ? { openCircuit: true, resistanceOhm: null, reading: undefined } : { openCircuit: undefined })}
+        />
+        Circuito aberto (sem continuidade) — reprova o ensaio
+      </label>
       {t.reading && (
         <p className="text-[10px] text-blue-700 flex items-center gap-1">
           Lido pelo Bluetooth: {t.reading.instrument}{t.reading.deviceTestNo != null ? `, ensaio nº ${t.reading.deviceTestNo}` : ''} — {new Date(t.reading.at).toLocaleString('pt-BR')}
@@ -198,7 +209,7 @@ export const TestsTab: React.FC<Props> = ({ value: v, onChange, readOnly, kinds,
     onChange({ continuity: v.continuity.filter(x => x.id !== t.id) });
   };
   const duplicateCont = (t: ContinuityTest) =>
-    cd.start({ ...t, id: newId('cont'), resistanceOhm: null, photos: [], obs: '' }, true);
+    cd.start({ ...t, id: newId('cont'), resistanceOhm: null, openCircuit: undefined, photos: [], obs: '' }, true);
 
   const addPerDown = (kind: ContinuityKind) => {
     const add = Array.from({ length: downs }, (_, i) => {

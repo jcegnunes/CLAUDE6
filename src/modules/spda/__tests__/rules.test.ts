@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHECKLIST_TEMPLATE, SUBSYSTEM_ORDER } from '../checklist';
 import {
   addYears, aboveDesign, continuityStatus, currentOutOfRange, effectiveLimit, fallOfPotentialPlateau, groundingStatus,
-  groundingValue, inspectionVerdict, listNonConformities, nextInspectionDate, nextNumber, parseDecimal, suggestRecommendations,
+  groundingValue, inspectionVerdict, listNonConformities, nextInspectionDate, nextNumber, parseDecimal, reportNumber, suggestRecommendations,
   theoreticalResistance
 } from '../rules';
 import type { ChecklistAnswer, ContinuityTest, GroundingTest } from '../types';
@@ -33,6 +33,15 @@ describe('Continuidade — NBR 5419-3:2026, Anexo F', () => {
     expect(continuityStatus(cont({ kind: 'EQ', resistanceOhm: 0.35 }))).toBe('nao_conforme');
   });
 
+  it('circuito aberto reprova o ensaio e vira não conformidade, mesmo sem valor medido', () => {
+    expect(continuityStatus(cont({ openCircuit: true, resistanceOhm: null }))).toBe('nao_conforme');
+    // mesmo com um valor baixo registrado, o circuito aberto prevalece
+    expect(continuityStatus(cont({ openCircuit: true, resistanceOhm: 0.05 }))).toBe('nao_conforme');
+    const ncs = listNonConformities({ checklist: [], continuity: [cont({ from: 'Captação', to: 'BEP', openCircuit: true })] } as unknown as Parameters<typeof listNonConformities>[0]);
+    const nc = ncs.find(n => n.source === 'continuidade')!;
+    expect(nc.description).toContain('circuito aberto');
+  });
+
   it('resistência teórica ρ·L/S do condutor (cobre 35 mm², 20 m ≈ 9,85 mΩ)', () => {
     expect(theoreticalResistance({ material: 'cobre', lengthM: 20, sectionMm2: 35 })).toBeCloseTo(0.00985, 5);
     expect(theoreticalResistance({ material: 'aco_zincado', lengthM: 10, sectionMm2: 50 })).toBeCloseTo(0.0276, 4);
@@ -44,6 +53,13 @@ describe('Continuidade — NBR 5419-3:2026, Anexo F', () => {
     expect(currentOutOfRange({ currentA: 10 })).toBe(true);
     expect(currentOutOfRange({ currentA: 1 })).toBe(false);
     expect(currentOutOfRange({ currentA: null })).toBe(false);
+  });
+
+  it('troca a sigla do número no relatório (RT e Inspeção)', () => {
+    expect(reportNumber('SPDA-2026-0012', 'ATM')).toBe('ATM-2026-0012');
+    expect(reportNumber('SPDA-2026-0012', '  ')).toBe('SPDA-2026-0012'); // sigla vazia mantém
+    expect(reportNumber('SPDA-2026-0012', undefined)).toBe('SPDA-2026-0012');
+    expect(reportNumber('L-123', 'ATM')).toBe('L-123'); // número custom (sem SPDA-) não muda
   });
 
   it('registros antigos sem tipo são lidos como comprobatória (0,2 Ω)', () => {

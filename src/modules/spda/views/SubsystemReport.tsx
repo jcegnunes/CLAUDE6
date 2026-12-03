@@ -10,7 +10,7 @@ import { cleanCaption } from './PhotoReport';
 import { readCompanyInfo } from '../repository';
 import {
   BUILDING_TYPE_LABEL, CONTINUITY_KIND_LABEL, protectionLabel, SPDA_KIND_LABEL, spdaKindText, TEST_STATUS_LABEL, VERDICT_LABEL,
-  answerOf, buildingsOf, fmtMilliOhm, continuityStatus, currentOutOfRange, effectiveLimit, fmtOhm, formatCoordinates, groundingStatus,
+  answerOf, buildingsOf, fmtMilliOhm, continuityStatus, continuityValueText, currentOutOfRange, effectiveLimit, fmtOhm, formatCoordinates, groundingStatus,
   groundingValue, isPerBuilding, kindOf, levelEfficiencyPct, subsystemSummary, theoreticalResistance, type Verdict,
   CONTINUITY_GROUP_INFO, continuityCode, continuityGroupOf, probeDistances, fmtMeters, fopStep, isEvaluated, airTerminationText, downConductorText, groundingSystemText } from '../rules';
 import { docLabel } from '../cnpjLookup';
@@ -53,7 +53,7 @@ export const BuildingBlock: React.FC<{
   // só os itens avaliados (C, NC ou NA)
   const answers = items.map(i => ({ item: i, a: answerOf(insp.checklist, i.id, isPerBuilding(i.subsystem) ? b?.id : undefined) })).filter(x => isEvaluated(x.a));
   const photos = [
-    ...s.tests.flatMap(t => (t.photos || []).map(p => ({ key: p.id, src: p.url, caption: `${t.from || 'ponto'} → ${t.to || 'ponto'}${cleanCaption(p.caption) ? ` (${cleanCaption(p.caption)})` : ''} — ${fmtMilliOhm(t.resistanceOhm)}` }))),
+    ...s.tests.flatMap(t => (t.photos || []).map(p => ({ key: p.id, src: p.url, caption: `${t.from || 'ponto'} → ${t.to || 'ponto'}${cleanCaption(p.caption) ? ` (${cleanCaption(p.caption)})` : ''} — ${continuityValueText(t)}` }))),
     ...grounding.flatMap(g => (g.photos || []).map(p => ({ key: p.id, src: p.url, caption: `${g.point || 'ponto'}${cleanCaption(p.caption) ? ` (${cleanCaption(p.caption)})` : ''} — ${fmtOhm(groundingValue(g), 2)}` }))),
     ...answers.flatMap(({ item, a }) => (a.photos || []).map((src, i) => ({ key: `${item.id}_${i}`, src, caption: `${item.id} — ${item.title}` })))
   ];
@@ -109,7 +109,7 @@ export const BuildingBlock: React.FC<{
                   <td className={td}>{t.from || '—'}</td>
                   <td className={td}>{t.to || '—'}</td>
                   <td className={td}>{t.currentA != null ? `${String(t.currentA).replace('.', ',')} A` : '—'}{currentOutOfRange(t) && <span className="block text-[9px] text-amber-700">fora de 1–5 A</span>}</td>
-                  <td className={`${td} font-mono`}>{fmtMilliOhm(t.resistanceOhm)}</td>
+                  <td className={`${td} font-mono`}>{continuityValueText(t)}</td>
                   <td className={`${td} font-mono`}>{effectiveLimit(t) !== null ? `≤ ${fmtMilliOhm(effectiveLimit(t))}` : '—'}</td>
                   <td className={`${td} ${STATUS_TXT_CLS[st]}`}>{TEST_STATUS_LABEL[st]}</td>
                 </tr>

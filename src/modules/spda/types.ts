@@ -113,6 +113,8 @@ export interface ContinuityTest {
   to: string;
   /** Resistência medida em Ω (vazio = não medido) */
   resistanceOhm?: number | null;
+  /** Circuito aberto (sem continuidade): reprova o ensaio, independentemente do valor medido */
+  openCircuit?: boolean;
   /** Limite de aceitação em Ω (F5/F6/EQ: valor de referência adotado pelo inspetor) */
   limitOhm?: number | null;
   /** Corrente de ensaio (A) — F.1.3.1: entre 1 A e 5 A */
@@ -297,6 +299,8 @@ export interface SpdaInspection {
   laudoTitle?: string;
   /** Título do relatório técnico (sobrepõe o padrão na capa do relatório) — opcional */
   reportTitle?: string;
+  /** Sigla do número no relatório técnico (RT e Inspeção); em branco usa "SPDA" — opcional */
+  reportSigla?: string;
 
   // ordem de serviço (cadastro de OS da plataforma)
   serviceOrderId?: string;

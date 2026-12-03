@@ -7,7 +7,7 @@ import React from 'react';
 import { CHECKLIST_TEMPLATE } from '../checklist';
 import { readCompanyInfo } from '../repository';
 import {
-  CONTINUITY_GROUP_INFO, answerOf, buildingsOf, continuityCode, continuityGroupOf, continuityStatus, fmtMilliOhm, fmtOhm,
+  CONTINUITY_GROUP_INFO, answerOf, buildingsOf, continuityCode, continuityGroupOf, continuityStatus, continuityValueText, fmtMilliOhm, fmtOhm,
   groundingValue, isPerBuilding, type ContinuityGroup, AIR_TERMINATION_ORDER, airTerminationName, DOWN_CONDUCTOR_ORDER, downConductorName, GROUNDING_SYSTEM_LABEL, GROUNDING_SYSTEM_ORDER, groundingSystemName } from '../rules';
 import type { SpdaBuilding, SpdaInspection } from '../types';
 import { formatDateBR } from '../../../utils/dateUtils';
@@ -92,7 +92,7 @@ export function photoEntries(v: SpdaInspection, b: SpdaBuilding | undefined, gro
     (t.photos || []).forEach(p => out.push({
       key: p.id, url: p.url, source: 'continuidade', caption: p.caption,
       origin: `Continuidade ${continuityCode(v.continuity, t)} · ${t.from || '?'} → ${t.to || '?'}`,
-      detail: `${fmtMilliOhm(t.resistanceOhm)} — ${st === 'conforme' ? 'Aprovado' : st === 'nao_conforme' ? 'Reprovado' : 'Pendente'}`,
+      detail: `${continuityValueText(t)} — ${st === 'conforme' ? 'Aprovado' : st === 'nao_conforme' ? 'Reprovado' : 'Pendente'}`,
       tone: st === 'conforme' ? 'ok' : st === 'nao_conforme' ? 'bad' : undefined,
       when: fmtWhen(p.timestamp), author: p.userName
     }));

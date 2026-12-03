@@ -14,7 +14,7 @@ import { cleanCaption } from './PhotoReport';
 import { laudoIssued, laudoNumber, LAUDO_RESULT_LABEL, RESULT_LABEL, finalResult, resultFromVerdict, techText, type ShownResult } from '../techReport';
 import {
   INSPECTION_KIND_LABEL, levelParams, METHOD_LABEL, protectionLabel, TEST_STATUS_LABEL,
-  CONTINUITY_KIND_LABEL, RESISTIVITY, fmtMilliOhm, aboveDesign, currentOutOfRange, designValue, effectiveLimit, kindOf, theoreticalResistance,
+  CONTINUITY_KIND_LABEL, RESISTIVITY, fmtMilliOhm, continuityValueText, aboveDesign, currentOutOfRange, designValue, effectiveLimit, kindOf, theoreticalResistance,
   answerOf, checklistProgress, continuityStatus, fallOfPotentialPlateau, fmtOhm, groundingStatus, groundingValue,
   validityText, inspectionVerdict, listImprovements, listNonConformities, nextInspectionDate,
   BUILDING_TYPE_LABEL, SPDA_KIND_LABEL, spdaKindText, airTerminationText, downConductorText, groundingSystemText, buildingNameOf, buildingVerdict, isPerBuilding, type Verdict, buildingArea, buildingsOf, formatCoordinates, levelEfficiencyPct, minDownConductors,
@@ -104,7 +104,7 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   const testPhotos = [
     ...continuitySorted.flatMap(t => (t.photos || []).map(ph => ({
       key: ph.id, src: ph.url, meta: photoMeta(ph),
-      caption: `Continuidade — ${t.from || 'ponto'} → ${t.to || 'ponto'}${cleanCaption(ph.caption) ? ` (${cleanCaption(ph.caption)})` : ''} — ${fmtMilliOhm(t.resistanceOhm)}${buildingsList.length ? ` · ${bName(t.buildingId)}` : ''}`
+      caption: `Continuidade — ${t.from || 'ponto'} → ${t.to || 'ponto'}${cleanCaption(ph.caption) ? ` (${cleanCaption(ph.caption)})` : ''} — ${continuityValueText(t)}${buildingsList.length ? ` · ${bName(t.buildingId)}` : ''}`
     }))),
     ...groundingSorted.flatMap(t => (t.photos || []).map(ph => ({
       key: ph.id, src: ph.url, meta: photoMeta(ph),
@@ -293,7 +293,7 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
                       {t.currentA != null ? `${String(t.currentA).replace('.', ',')} A` : '—'}
                       {currentOutOfRange(t) && <span className="block text-[9px] text-amber-700">fora de 1–5 A (F.1.3.1)</span>}
                     </td>
-                    <td className={`${td} font-mono`}>{fmtMilliOhm(t.resistanceOhm)}</td>
+                    <td className={`${td} font-mono`}>{continuityValueText(t)}</td>
                     <td className={`${td} font-mono`}>
                       {effectiveLimit(t) !== null ? `≤ ${fmtMilliOhm(effectiveLimit(t))}` : '—'}
                       

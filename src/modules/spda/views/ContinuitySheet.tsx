@@ -9,7 +9,7 @@ import { CHECKLIST_TEMPLATE } from '../checklist';
 import { readCompanyInfo } from '../repository';
 import {
   CONTINUITY_GROUP_INFO, levelParams, protectionLabel, RESISTIVITY, answerOf, buildingsOf, continuityCode, continuityGroupOf,
-  continuityStatus, fmtMilliOhm, fmtOhm, fop3Plateau, groundingValue, isPerBuilding, type ContinuityGroup
+  continuityStatus, continuityValueText, fmtMilliOhm, fmtOhm, fop3Plateau, groundingValue, isPerBuilding, type ContinuityGroup
 } from '../rules';
 import type { SketchKind, SpdaBuilding, SpdaInspection, SpdaSubsystem } from '../types';
 import { formatDateBR } from '../../../utils/dateUtils';
@@ -51,7 +51,7 @@ export function defaultSheetObs(v: SpdaInspection, b: SpdaBuilding | undefined, 
   const lines: string[] = [];
   if (!measured.length) lines.push('Medições de continuidade não realizadas ou sem valor registrado.');
   else if (!nc.length) lines.push('Todos os pontos ensaiados apresentaram continuidade com valor inferior ou igual a 200 mΩ, conforme ABNT NBR 5419-3:2026 (Anexo F).');
-  else lines.push(`${nc.length} trecho(s) acima de 200 mΩ: ${nc.map(t => `${continuityCode(v.continuity, t)} (${t.from} → ${t.to}: ${fmtMilliOhm(t.resistanceOhm)})`).join('; ')}. Verificar conexões/emendas e repetir o ensaio após a correção.`);
+  else lines.push(`${nc.length} trecho(s) não conforme(s): ${nc.map(t => `${continuityCode(v.continuity, t)} (${t.from} → ${t.to}: ${continuityValueText(t)})`).join('; ')}. Verificar conexões/emendas e repetir o ensaio após a correção.`);
   tests.filter(t => t.obs?.trim()).forEach(t => lines.push(`${continuityCode(v.continuity, t)}: ${t.obs!.trim()}`));
   checklistNcs(v, b, group).forEach(({ item, a }) => lines.push(`Não conformidade ${item.id} — ${item.title}${a.obs?.trim() ? `: ${a.obs.trim()}` : ''}.`));
   return lines.join('\n');
@@ -97,7 +97,7 @@ export const ContinuitySheet: React.FC<{
       const st = continuityStatus(t);
       return {
         key: t.id, code: continuityCode(v.continuity, t), label: `${t.from || '?'} → ${t.to || '?'}`,
-        value: t.resistanceOhm != null ? fmtMilliOhm(t.resistanceOhm).replace(' mΩ', '') : '—', unit: 'mΩ',
+        value: t.openCircuit ? 'Circuito aberto' : (t.resistanceOhm != null ? fmtMilliOhm(t.resistanceOhm).replace(' mΩ', '') : '—'), unit: t.openCircuit ? '' : 'mΩ',
         result: st === 'conforme' ? 'Aprovado' : st === 'nao_conforme' ? 'Reprovado' : 'Pendente',
         tone: st === 'conforme' ? 'ok' : st === 'nao_conforme' ? 'bad' : 'muted'
       } as SheetRow;

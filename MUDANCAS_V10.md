@@ -516,6 +516,35 @@ Banco — `supabase/modules/acessos.sql` (executar uma vez no SQL Editor, depois
 - A "Data de Validade da Calibração" deixou de ser obrigatória e não tem limite de data: aceita qualquer período
   (inclusive em branco). Os demais campos marcados com * continuam obrigatórios.
 
+## 10.0.60 (APK SPDA versionCode 45) — rodapé do relatório com site e redes da empresa
+- No **rodapé das páginas** do relatório técnico, no lugar do endereço de hospedagem (jvmlab.com.br, que o navegador
+  imprimia automaticamente), agora aparecem os **dados cadastrados da empresa** (Configurações): **site, Instagram,
+  telefone/WhatsApp e e-mail**, na ordem em que estiverem preenchidos (os vazios são omitidos).
+- O endereço automático do navegador já tinha sido removido na 10.0.59 (margem de página 0); este rodapé próprio
+  substitui aquela linha pelos dados da empresa.
+- Vale para o app e para a web.
+
+## 10.0.59 (APK SPDA versionCode 44) — relatório técnico: cabeçalho mais limpo e sigla editável
+- **Capa e páginas seguintes:** removida a linha superior automática do navegador (data e título) ao imprimir/gerar
+  PDF do relatório técnico — a margem da página passou a ser 0 e as margens do conteúdo ficam no recuo de cada folha
+  (mesma área útil de antes). No app Android o PDF nativo já não trazia essa linha.
+- **Capa:** removida a barra azul superior.
+- **Cabeçalho das páginas seguintes:** removido o texto central ("Relatório técnico de inspeção e ensaios do SPDA"
+  e a lista de edificações); ficam só o logo/empresa e o quadro Documento/Rev./Folha.
+- **Sigla editável:** na aba Dados ("Título dos documentos"), novo campo **"Sigla do relatório"** — troca a sigla
+  "SPDA" do número que aparece nos campos **RT** e **Inspeção** do relatório (ex.: ATM → ATM-2026-0001). Em branco,
+  mantém "SPDA".
+- Vale para o app e para a web.
+
+## 10.0.58 (APK SPDA versionCode 43) — opção "circuito aberto" no ensaio de continuidade
+- Em cada medição de **continuidade** (todos os subsistemas — captação, descida, aterramento, DPS/EQ), no app e na
+  web, foi adicionada a caixa **"Circuito aberto (sem continuidade)"**.
+- Ao marcar: o ensaio é **reprovado** automaticamente (vira não conformidade no laudo), independentemente do valor
+  medido; o campo "Valor medido (mΩ)" fica desabilitado e limpo.
+- Nos relatórios, laudo, folha de tabulação e legendas das fotos, o resultado aparece como **"circuito aberto"** no
+  lugar do valor em mΩ.
+- Campo opcional (`openCircuit`): sem marcar, tudo continua como antes.
+
 ## 10.0.57 (APK SPDA versionCode 42) — menu "Dados relatório" antes de "Relatório"
 - A **tela de Dados** (a mesma que aparece fora do passo a passo: cliente, edificações, características do SPDA,
   instrumentos, responsável e documentação geral da OS) agora é um item de menu próprio, **"Dados relatório"**,
