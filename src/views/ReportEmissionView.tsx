@@ -120,11 +120,11 @@ export const ReportEmissionView: React.FC<ReportEmissionViewProps> = ({
 
   // Load Initial Data
   const loadData = () => {
-    const cls = DielectricStorageService.getClients();
+    const cls = DielectricStorageService.getClients(undefined, DielectricStorageService.getSessionModule() || undefined);
     const sos = withoutSpdaOrders(DielectricStorageService.getServiceOrders());
     const tests = DielectricStorageService.getTests();
     const usrs = DielectricStorageService.getUsers();
-    const insts = DielectricStorageService.getInstruments();
+    const insts = DielectricStorageService.getInstruments(undefined, DielectricStorageService.getSessionModule() || undefined);
     const comp = DielectricStorageService.getCompanyInfo();
     const reps = DielectricStorageService.getConsolidatedReports();
 

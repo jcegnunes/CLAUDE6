@@ -181,6 +181,8 @@ export interface Equipment {
 export interface Client {
   id: string;
   companyId?: string;
+  /** Módulo dono do cliente ('ensaios' | 'spda' | 'treinamentos'). Vazio = antigo/compartilhado (aparece em todos). */
+  module?: string;
   razaoSocial: string;
   nomeFantasia: string;
   cnpj: string;
@@ -235,6 +237,10 @@ export interface ServiceOrder {
   artFileName?: string; // Nome original do arquivo da ART
   /** Módulo dono da OS ('spda'...). Vazio = Ensaios de EPI (OS antigas e do app de EPI). */
   module?: string;
+  /** SPDA: tipo de inspeção da OS ('spda' = SPDA completo | 'aterramento' = só sistema de aterramento). Vazio = spda. */
+  spdaInspectionType?: 'spda' | 'aterramento';
+  /** SPDA: instrumentos de medição da inspeção (editados na OS; a inspeção herda). Estrutura de InstrumentInfo. */
+  spdaInstruments?: Array<{ use: string; description: string; model: string; serialNumber: string; calibrationCert: string; calibrationDate?: string; calibrationExpiry?: string }>;
   status: ServiceOrderStatus;
   deletedAt?: string; // Soft delete timestamp
   createdAt: string;
@@ -245,6 +251,8 @@ export interface ServiceOrder {
 export interface LabInstrument {
   id: string;
   companyId?: string;
+  /** Módulo dono do instrumento ('ensaios' | 'spda' | 'treinamentos'). Vazio = antigo/compartilhado (aparece em todos). */
+  module?: string;
   type: string; // Ex: 'Hipot CA/CC', 'Megômetro', 'Termohigrômetro Digital', 'Microohmímetro'
   manufacturer: string;
   model: string;

@@ -861,13 +861,15 @@ export class DielectricStorageService {
   }
 
   // Clients
-  static getClients(companyId?: string): Client[] {
+  static getClients(companyId?: string, moduleId?: string): Client[] {
     const allClients = getLocal<Client[]>(STORAGE_KEYS.CLIENTS, INITIAL_CLIENTS).filter(c => !c.deletedAt);
     const targetCompId = companyId !== undefined ? companyId : this.getActiveCompany().id;
+    // módulo: sem moduleId = todos; com moduleId = só os do módulo + antigos sem marca (compartilhados)
+    const byModule = (c: Client) => !moduleId || !c.module || c.module === moduleId;
     if (targetCompId === 'ALL') {
-      return allClients;
+      return allClients.filter(byModule);
     }
-    return allClients.filter(c => (c.companyId || 'comp-jvm') === targetCompId);
+    return allClients.filter(c => (c.companyId || 'comp-jvm') === targetCompId && byModule(c));
   }
 
   static saveClient(client: Client): Client {
@@ -892,6 +894,8 @@ export class DielectricStorageService {
       ...(existingIdx >= 0 ? allClients[existingIdx] : {}),
       ...client,
       companyId: targetCompId,
+      // registro novo: fica no módulo onde foi criado (os existentes mantêm o que já tinham)
+      module: existingIdx < 0 ? (client.module || this.getSessionModule() || undefined) : (allClients[existingIdx].module ?? client.module),
       id: existingIdx >= 0 ? allClients[existingIdx].id : client.id,
       updatedAt: new Date().toISOString(),
       syncStatus: 'pending'
@@ -1211,13 +1215,15 @@ export class DielectricStorageService {
   }
 
   // Lab Instruments
-  static getInstruments(companyId?: string): LabInstrument[] {
+  static getInstruments(companyId?: string, moduleId?: string): LabInstrument[] {
     const all = getLocal<LabInstrument[]>(STORAGE_KEYS.INSTRUMENTS, INITIAL_INSTRUMENTS).filter(i => !i.deletedAt);
     const targetCompId = companyId !== undefined ? companyId : this.getActiveCompany().id;
+    // módulo: sem moduleId = todos; com moduleId = só os do módulo + antigos sem marca (compartilhados)
+    const byModule = (i: LabInstrument) => !moduleId || !i.module || i.module === moduleId;
     if (targetCompId === 'ALL') {
-      return all;
+      return all.filter(byModule);
     }
-    return all.filter(i => (i.companyId || 'comp-jvm') === targetCompId);
+    return all.filter(i => (i.companyId || 'comp-jvm') === targetCompId && byModule(i));
   }
 
   static saveInstrument(inst: LabInstrument): LabInstrument {
@@ -1229,6 +1235,8 @@ export class DielectricStorageService {
     const updatedInst: LabInstrument = {
       ...inst,
       companyId: targetCompId,
+      // registro novo: fica no módulo onde foi criado (os existentes mantêm o que já tinham)
+      module: existingIdx < 0 ? (inst.module || this.getSessionModule() || undefined) : inst.module,
       createdAt: inst.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       syncStatus: 'pending'
@@ -2042,6 +2050,11 @@ export class DielectricStorageService {
     const user = getLocal<User | null>(STORAGE_KEYS.CURRENT_USER, null);
     return (user && user.id && user.companyId) ? user.companyId : '';
   }
+
+  /** Módulo ativo da sessão ('ensaios' | 'spda' | 'treinamentos'). Define em que módulo os NOVOS clientes/instrumentos entram. */
+  private static sessionModuleId = '';
+  static setSessionModule(id?: string): void { this.sessionModuleId = id || ''; }
+  static getSessionModule(): string { return this.sessionModuleId; }
 
   /**
    * Remove do aparelho tudo que não pertence à empresa informada

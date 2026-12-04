@@ -55,11 +55,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onStartNewTestWithEquipment,
   onEditTest
 }) => {
-  const clients = DielectricStorageService.getClients();
+  const clients = DielectricStorageService.getClients(undefined, DielectricStorageService.getSessionModule() || undefined);
   const equipment = DielectricStorageService.getEquipment();
   const tests = DielectricStorageService.getTests();
   const orders = withoutSpdaOrders(DielectricStorageService.getServiceOrders());
-  const instruments = DielectricStorageService.getInstruments();
+  const instruments = DielectricStorageService.getInstruments(undefined, DielectricStorageService.getSessionModule() || undefined);
 
   const today = new Date().toISOString().split('T')[0];
   const in30Days = new Date();

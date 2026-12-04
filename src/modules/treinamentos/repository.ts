@@ -485,7 +485,7 @@ export function issueCertificatesForClass(classId: string): TrainingCertificate[
 export function issueFromImport(groups: ImportGroup[], createClasses: boolean): { certificates: TrainingCertificate[]; classes: TrainingClass[] } {
   const certificates: TrainingCertificate[] = [];
   const classes: TrainingClass[] = [];
-  const clients = DielectricStorageService.getClients(currentCompanyId());
+  const clients = DielectricStorageService.getClients(currentCompanyId(), 'treinamentos');
   for (const g of groups) {
     if (createClasses) {
       const companies = Array.from(new Set(g.rows.map(r => r.company).filter(Boolean)));

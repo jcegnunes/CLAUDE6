@@ -25,7 +25,7 @@ const numOrUndef = (v: string) => (v.trim() === '' ? undefined : Number(v.replac
 export const EditCertificate: React.FC<{ cert: TrainingCertificate; onClose: () => void; onSaved: (c: TrainingCertificate) => void }> = ({ cert, onClose, onSaved }) => {
   const courses = getCourses().filter(c => c.active || c.id === cert.courseId);
   const instructors = getInstructors().filter(i => i.active || cert.instructorIds.includes(i.id));
-  const clients = DielectricStorageService.getClients(currentCompanyId());
+  const clients = DielectricStorageService.getClients(currentCompanyId(), 'treinamentos');
   const turma = cert.classId ? getClass(cert.classId) : undefined;
 
   const [courseId, setCourseId] = useState(cert.courseId);

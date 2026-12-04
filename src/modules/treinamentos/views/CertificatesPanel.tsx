@@ -177,7 +177,7 @@ export const CertificatesPanel: React.FC<{ initialFilter?: Filter }> = ({ initia
 const IndividualIssue: React.FC<{ onClose: () => void; onIssued: (c: TrainingCertificate) => void }> = ({ onClose, onIssued }) => {
   const courses = getCourses().filter(c => c.active);
   const instructors = getInstructors().filter(i => i.active);
-  const clients = DielectricStorageService.getClients(currentCompanyId());
+  const clients = DielectricStorageService.getClients(currentCompanyId(), 'treinamentos');
   const [courseId, setCourseId] = useState(courses[0]?.id || '');
   const [name, setName] = useState('');
   const [cpf, setCpf] = useState('');

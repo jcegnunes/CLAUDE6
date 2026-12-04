@@ -2,7 +2,6 @@
 import React, { useState } from 'react';
 import { ClipboardPlus } from 'lucide-react';
 import { generateServiceOrder, readClients, readServiceOrders } from '../repository';
-import { InstrumentsSection } from './InstrumentsSection';
 import {
   INSPECTION_KIND_LABEL, METHOD_LABEL, protectionLabel, levelParams, buildingsOf, validityText, nextInspectionDate,
   withBuildings
@@ -154,29 +153,6 @@ export const GeneralTab: React.FC<Props> = ({ value: v, onChange, readOnly }) =>
             : <> (defina o nível de proteção nas edificações para ver os parâmetros da NBR 5419).</>}
           {' '}Próxima inspeção: <b>{formatDateBR(nextInspectionDate(v)) || '—'}</b> (validade do laudo: {validityText(v)}).
         </div>
-      </section>
-
-      <InstrumentsSection value={v} onChange={onChange} readOnly={readOnly} />
-
-      <section className={`${cardCls} p-4`}>
-        <h3 className="font-bold text-sm text-slate-900 mb-3">Título dos documentos</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Título do laudo" hint="Em branco: usa o título padrão">
-            <input className={inputCls} placeholder="Laudo técnico de inspeção e ensaios do SPDA" value={v.laudoTitle || ''} onChange={e => onChange({ laudoTitle: e.target.value })} />
-          </Field>
-          <Field label="Título do relatório técnico" hint="Em branco: usa o título padrão">
-            <input className={inputCls} placeholder="Inspeção e ensaios do Sistema de Proteção contra Descargas Atmosféricas — SPDA" value={v.reportTitle || ''} onChange={e => onChange({ reportTitle: e.target.value })} />
-          </Field>
-        </div>
-        <div className="mt-3 sm:max-w-[18rem]">
-          <Field label="Sigla do relatório (nº em RT e Inspeção)" hint={'Em branco: usa "SPDA". Ex.: ATR → ATR-2026-0001'}>
-            <input className={inputCls} placeholder="SPDA" value={v.reportSigla || ''} onChange={e => onChange({ reportSigla: e.target.value })} />
-          </Field>
-          <Field label="Termo do carimbo final" hint={'Em branco: usa "SPDA". Ex.: ATERRAMENTO → carimbo "ATERRAMENTO APROVADO"'}>
-            <input className={inputCls} placeholder="SPDA" value={v.stampTerm || ''} onChange={e => onChange({ stampTerm: e.target.value })} />
-          </Field>
-        </div>
-        <p className="text-[11px] text-slate-500 mt-2">Personalize o cabeçalho do laudo e a capa do relatório. Deixe em branco para manter o padrão.</p>
       </section>
 
       <section className={`${cardCls} p-4`}>

@@ -95,7 +95,7 @@ export const TestsListView: React.FC<TestsListViewProps> = ({
   useEffect(() => {
     const refreshData = () => {
       const loadedTests = DielectricStorageService.getTests();
-      const loadedClients = DielectricStorageService.getClients();
+      const loadedClients = DielectricStorageService.getClients('ALL');
       setTests(loadedTests);
       setClients(loadedClients);
       if (loadedTests.length > 0) {

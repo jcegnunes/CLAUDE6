@@ -516,6 +516,80 @@ Banco — `supabase/modules/acessos.sql` (executar uma vez no SQL Editor, depois
 - A "Data de Validade da Calibração" deixou de ser obrigatória e não tem limite de data: aceita qualquer período
   (inclusive em branco). Os demais campos marcados com * continuam obrigatórios.
 
+## 10.0.80 (APK SPDA versionCode 65) — álbum das fotos identificável pela OS e edificação na galeria
+- As fotos continuam gravadas nas subpastas **Download/JVM SPDA/<OS>/<edificação>/**, mas a **pasta-folha**
+  passou a ter o nome completo **"<OS> · <edificação> · <subsistema>"** (ex.: `OS123 · Bloco A · Aterramento`).
+- Motivo: a **galeria do celular** mostra só o nome da **última pasta** (não a hierarquia), então antes os
+  álbuns apareciam só como "Aterramento", "Captação"… (sem a OS/edificação, e com duplicados numerados). Agora
+  cada álbum já traz a OS e a edificação no nome, e os álbuns da mesma OS ficam agrupados (ordem alfabética).
+- No **gerenciador de arquivos** a árvore `<OS>/<edificação>/<subsistema>` continua navegável como antes.
+
+## 10.0.79 (APK SPDA versionCode 64) — carimbo visível da assinatura digital ICP acima do nome do RT (laudo de SPDA)
+- No laudo e no relatório técnico de SPDA, o bloco do Responsável Técnico agora mostra o **carimbo visível da
+  assinatura digital ICP-Brasil acima do nome do RT**, igual ao do **certificado de treinamento**: selo + nome do
+  titular à esquerda e, à direita, "Assinado digitalmente por… / ND / Razão / Localização / Data". Aparece quando há
+  um certificado `'rt'` válido cadastrado; sem certificado, mantém a assinatura em imagem como antes.
+- Substitui a antiga nota "Assinado digitalmente · ICP-Brasil" que ficava abaixo do nome.
+- **Resolução do carimbo melhorada:** o texto do carimbo foi ampliado (nome 6.5→7.5px, dados 4.6→5.4px) e a caixa
+  alargada (74→82mm), para sair mais nítido no PDF (que rasteriza cada página a ~288 DPI).
+
+## 10.0.78 (APK SPDA versionCode 63) — assinatura digital ICP-Brasil do RT nos laudos de SPDA e EPI
+- Em **Configurações**, na assinatura do Responsável Técnico, agora é possível cadastrar o **certificado
+  digital ICP-Brasil** (A1 .pfx/.p12 ou em nuvem — BirdID, VIDaaS, SafeID…), reusando o mesmo componente e o
+  mesmo certificado `'rt'` do módulo Treinamentos (guardado criptografado no Supabase). Nenhuma mudança de banco.
+- Ao **Compartilhar/Exportar PDF** de laudos/relatórios de **SPDA** e de laudos/certificados de **EPI**, o PDF é
+  **assinado digitalmente (PAdES/ICP-Brasil)** com o certificado do RT, e ganha o selo visível "Assinado
+  digitalmente · ICP-Brasil" no bloco do RT.
+- Reaproveita o motor de assinatura do Treinamentos: `planRtSignature` + `signPdf` (novo `planOwnerSignatures`
+  genérico; `planSignatures` do Treinamentos passou a usá-lo, sem mudar comportamento — 120 testes ok).
+- **Limitações:** assinar exige **internet** (o certificado é buscado no servidor na hora de assinar); offline o
+  PDF sai só com a assinatura em imagem + aviso. No **APK SPDA**, o "Compartilhar PDF" assinado usa o caminho
+  baseado em imagem; o "Visualizar PDF" nativo (vetorial) é só pré-visualização, sem assinatura digital.
+- Por ora só o **Responsável Técnico** (assinatura por usuário e o app nativo Kotlin de EPI ficam para depois).
+
+## 10.0.77 (APK SPDA versionCode 62) — títulos dos documentos no menu Relatório
+- Os campos **Título do laudo**, **Título do relatório técnico**, **Sigla do relatório** e **Termo do carimbo**
+  saíram da aba **Dados do relatório** e foram para o menu **Relatório**, numa seção "Títulos dos documentos"
+  logo **antes do item "1. Resumo executivo"**.
+- Cada campo agora tem o botão **"Restaurar texto padrão"** (igual aos demais campos do relatório): em branco,
+  mostra o texto padrão (que acompanha o modo SPDA/aterramento); editado, volta ao padrão com um clique.
+
+## 10.0.76 (APK SPDA versionCode 61) — espaço para assinatura digital
+- Em todos os relatórios (técnico, laudo, folhas de ensaio, fotográfico e verificação), o bloco de assinatura
+  ganhou um espaço de ~22 mm acima da linha, para caber uma **assinatura digital/manual** sobre a linha. Quando
+  há imagem de assinatura do RT cadastrada, ela aparece dentro desse espaço (altura máx. ~20 mm).
+
+## 10.0.75 (APK SPDA versionCode 60) — modo "só aterramento" nos relatórios (Stage 2)
+- Quando a OS é do tipo **"Só aterramento"**, o relatório técnico e o laudo passam a **focar só no sistema de
+  aterramento**: ocultam os subsistemas de Captação, Descida e Equipotencialização/DPS (seções de descrição,
+  folhas de ensaio e fotos) e mostram apenas o aterramento.
+- **Textos e referências ajustados**: capa, cabeçalho, subtítulos, selo do parecer (padrão **ATERRAMENTO**),
+  resumo, objetivo/escopo, metodologia, conclusão e parecer do laudo deixam de citar "SPDA"/NBR 5419:2026
+  (partes) e passam a falar de "sistema de aterramento" (ABNT NBR 5419-3 e ABNT NBR 15749). A medição de
+  resistência deixa de ser "informativa" e vira o ensaio principal da seção.
+- O termo do selo (ex.: "ATERRAMENTO APROVADO") respeita o campo editável "Termo do carimbo" quando preenchido.
+- No tipo SPDA completo, nada muda.
+
+## 10.0.74 (APK SPDA versionCode 59) — instrumentos e tipo de inspeção na OS (Stage 1)
+- Na tela de **Ordens de Serviço** (SPDA), a OS agora tem o seletor **"Tipo de inspeção"** (SPDA completo / Só
+  aterramento) e o **editor de instrumentos** (continuidade e resistência de aterramento), com "usar instrumento
+  cadastrado". Esses campos **saíram da aba Dados** da inspeção.
+- A inspeção **herda** o tipo e os instrumentos da OS vinculada (os relatórios já leem a partir da OS).
+- Sincroniza no `payload` da OS (sem alterar o Supabase).
+- **Falta a Stage 2:** quando o tipo for "Só aterramento", os relatórios passam a focar só no aterramento
+  (texto/títulos/referências e ocultar Captação/Descida/DPS) — próxima entrega.
+
+## 10.0.73 (APK SPDA versionCode 58) — cada módulo com sua lista de clientes, OS e instrumentos
+- **Clientes e instrumentos** agora pertencem ao módulo onde são cadastrados (campo `module`: ensaios / spda /
+  treinamentos). Cada módulo mostra **só os seus** + os antigos (sem marca), que continuam visíveis em todos.
+  - Um cliente/instrumento criado no SPDA **não aparece** no Ensaios de EPI nem no Treinamentos, e vice-versa.
+- **Ordens de serviço** já eram separadas (OS do SPDA só no SPDA; OS de EPI só no EPI) — mantido.
+- Telas ajustadas: cadastro de Clientes e de Instrumentos, telas de EPI (dashboard, ensaio, emissão, equipamentos,
+  campo), SPDA e Treinamentos. Buscas por ID (resolver nome de um cliente já vinculado) continuam vendo todos.
+- **Sincronização:** o campo `module` viaja no `payload` que já é sincronizado — **não precisa** alterar o Supabase.
+- Vale para a plataforma web e os apps. (A web precisa de `publicar.bat`+Pull; o app de EPI, se usado, precisa ser
+  recompilado à parte.)
+
 ## 10.0.72 (APK SPDA versionCode 57) — Compartilhar PDF mais leve (relatórios longos)
 - Em relatórios longos (mais de 16 folhas), o **"Compartilhar PDF"** passou a usar resolução **2×** em vez de 3×,
   para o navegador **não ficar sem memória** (causa provável do erro ao compartilhar o relatório completo com muitas

@@ -10,7 +10,7 @@ import { DEFAULT_VALIDITY_MONTHS, VALIDITY_OPTIONS, buildingsOf, inspectionVerdi
 import { formatDateBR } from '../../../utils/dateUtils';
 import type { ReportResult, SpdaInspection } from '../types';
 import {
-  RESULT_LABEL, RESULT_OPTION_LABEL, TECH_TEXT_LABEL, defaultSubsystemResultText, finalResult, resultFromVerdict,
+  RESULT_LABEL, RESULT_OPTION_LABEL, TECH_TEXT_LABEL, defaultSubsystemResultText, finalResult, isAterr, resultFromVerdict,
   subsystemKey, subsystemResult, techText, type ShownResult, type TechTextKey
 } from '../techReport';
 import { describeSubsystems } from '../systemDescriptions';
@@ -73,6 +73,24 @@ const TextBox: React.FC<{ id: string; label: string; value?: string; fallback: s
   );
 };
 
+/** Campo de uma linha com padrão automático e "Restaurar texto padrão" (igual ao TextBox). */
+const LineBox: React.FC<{ id: string; label: string; hint?: string; value?: string; fallback: string; readOnly: boolean; onChange: (s: string) => void }> = ({ id, label, hint, value, fallback, readOnly, onChange }) => {
+  const custom = value?.trim();
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+        <label htmlFor={id} className="font-bold text-slate-700 text-xs">{label}</label>
+        <span className="flex items-center gap-2">
+          <span className="text-[10px] text-slate-400">{custom ? 'texto editado' : 'texto padrão'}</span>
+          {custom && !readOnly && <button type="button" className={btnSecondary} onClick={() => onChange('')}><RotateCcw className="w-3.5 h-3.5" /> Restaurar texto padrão</button>}
+        </span>
+      </div>
+      <input id={id} className={inputCls} disabled={readOnly} value={custom ? value : fallback} onChange={e => onChange(e.target.value)} />
+      {hint && <p className="text-[10px] text-slate-500 mt-0.5">{hint}</p>}
+    </div>
+  );
+};
+
 const Chapter: React.FC<{ n: string; title: string; children: React.ReactNode }> = ({ n, title, children }) => (
   <section className={`${cardCls} p-4 space-y-3`}>
     <h3 className="font-bold text-sm text-slate-900"><span className="text-amber-600 mr-1.5">{n}</span>{title}</h3>
@@ -90,6 +108,12 @@ export const TechReportEditor: React.FC<{ inspection: SpdaInspection; readOnly: 
     try { saveInspection(next); } catch (err) { alertError(err, 'Não foi possível salvar'); }
   };
   const setText = (key: TechTextKey, value: string) => save({ ...v, techReport: { ...tr, [key]: value } });
+  const setField = (patch: Partial<SpdaInspection>) => save({ ...v, ...patch });
+  // títulos/sigla/carimbo: padrões (variam no modo "só aterramento")
+  const aterr = isAterr(v);
+  const defLaudoTitle = aterr ? 'Laudo técnico de inspeção e ensaios do sistema de aterramento' : 'Laudo técnico de inspeção e ensaios do SPDA';
+  const defReportTitle = aterr ? 'Inspeção e ensaios do Sistema de Aterramento' : 'Inspeção e ensaios do Sistema de Proteção contra Descargas Atmosféricas — SPDA';
+  const defStamp = aterr ? 'ATERRAMENTO' : 'SPDA';
   const setSub = (key: string, value: string) => save({ ...v, techReport: { ...tr, subsystemTexts: { ...tr.subsystemTexts, [key]: value } } });
   const setResult = (key: string, r: ReportResult | undefined) => {
     const results = { ...tr.results };
@@ -140,6 +164,15 @@ export const TechReportEditor: React.FC<{ inspection: SpdaInspection; readOnly: 
           Validade: <b>{validityText(v)}</b> · próxima inspeção até <b>{formatDateBR(nextInspectionDate(v)) || '—'}</b>.
           <span className="text-slate-500"> Vale para o laudo, o relatório técnico, as recomendações e o Dashboard.</span>
         </p>
+      </section>
+
+      <section className={`${cardCls} p-4 space-y-3`} aria-label="Títulos dos documentos">
+        <h3 className="font-bold text-sm text-slate-900">Títulos dos documentos</h3>
+        <LineBox id="tr_laudoTitle" label="Título do laudo" value={v.laudoTitle} fallback={defLaudoTitle} readOnly={readOnly} onChange={s => setField({ laudoTitle: s })} />
+        <LineBox id="tr_reportTitle" label="Título do relatório técnico" value={v.reportTitle} fallback={defReportTitle} readOnly={readOnly} onChange={s => setField({ reportTitle: s })} />
+        <LineBox id="tr_reportSigla" label="Sigla do relatório (nº em RT e Inspeção)" hint="Ex.: ATR → ATR-2026-0001" value={v.reportSigla} fallback="SPDA" readOnly={readOnly} onChange={s => setField({ reportSigla: s })} />
+        <LineBox id="tr_stampTerm" label="Termo do carimbo final" hint={'Ex.: ATERRAMENTO → carimbo "ATERRAMENTO APROVADO"'} value={v.stampTerm} fallback={defStamp} readOnly={readOnly} onChange={s => setField({ stampTerm: s })} />
+        <p className="text-[11px] text-slate-500">Personalize o cabeçalho do laudo e a capa do relatório. Restaure para voltar ao padrão.</p>
       </section>
 
       <Chapter n="1" title="Resumo executivo">{text('resumo', 4)}</Chapter>

@@ -58,6 +58,7 @@ import { CompanyUsersPanel } from '../components/CompanyUsersPanel';
 import { PLATFORM_MODULES, isModuleEnabled } from '../modules/registry';
 import { ENSAIOS_WORKSPACE, canUseModule } from '../modules/workspaces';
 import { FullBackupService, BackupStats, BackupProgressInfo } from '../services/fullBackupService';
+import { DigitalCertBox } from '../modules/treinamentos/views/DigitalCertBox';
 
 /**
  * Configurações & Backup. `workspaceId` = módulo aberto: os parâmetros dos Ensaios de EPI (emissão de
@@ -1097,6 +1098,9 @@ export const BackupSettingsView: React.FC<{ workspaceId?: string }> = ({ workspa
                     </div>
                   </div>
                 </div>
+
+                {/* Certificado digital ICP-Brasil do RT: assina os laudos de SPDA e EPI (mesmo cert do Treinamentos) */}
+                <DigitalCertBox ownerType="rt" ownerId="rt" ownerName={company.technicalResponsible?.name || ''} />
               </div>
             </div>
 

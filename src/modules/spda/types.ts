@@ -303,6 +303,8 @@ export interface SpdaInspection {
   reportSigla?: string;
   /** Termo do carimbo final do relatório (ex.: "SPDA" em "SPDA APROVADO"); em branco usa "SPDA" — opcional */
   stampTerm?: string;
+  /** Tipo de inspeção (herdado da OS): 'spda' = SPDA completo; 'aterramento' = só sistema de aterramento. Vazio = spda. */
+  inspectionType?: 'spda' | 'aterramento';
 
   // ordem de serviço (cadastro de OS da plataforma)
   serviceOrderId?: string;

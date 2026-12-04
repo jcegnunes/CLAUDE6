@@ -65,15 +65,42 @@ export async function viewPdf(title: string, print: () => void): Promise<DocResu
   return 'Na janela de impressão escolha "Salvar como PDF" (PDF com texto nítido e selecionável).';
 }
 
-/** Compartilhar PDF. */
+/** Compartilhar PDF (assina digitalmente com o certificado ICP-Brasil do RT, quando houver). */
 export async function sharePdf(sheet: HTMLElement, title: string, onProgress?: (msg: string) => void): Promise<DocResult> {
-  if (hasNativePdf()) return nativePdf(title, 'share');
+  // Plano de assinatura do RT: define se vale gerar o PDF em JS para assinar os bytes.
+  const { planRtSignature } = await import('../../treinamentos/signingCerts');
+  const plan = await planRtSignature('Responsável Técnico – laudo SPDA', title);
+  const canSign = plan.signers.length > 0;
+  // APK: sem assinatura, usa o PDF vetorial nativo; com assinatura, gera em JS para poder assinar os bytes.
+  if (hasNativePdf() && !canSign) return nativePdf(title, 'share');
+
   const { buildPdfBlob } = await import('./pdfExport');
   const blob = await buildPdfBlob(sheet, (done, total) => onProgress?.(`Gerando o PDF… página ${Math.min(done + 1, total)} de ${total}`));
+  let bytes: Uint8Array = new Uint8Array(await blob.arrayBuffer());
+  let signedMsg = '';
+  if (canSign) {
+    onProgress?.('Assinando digitalmente o PDF…');
+    try {
+      const { signPdf } = await import('../../treinamentos/digitalSignature');
+      bytes = await signPdf(bytes, plan.signers);
+      signedMsg = ' Assinado digitalmente (ICP-Brasil).';
+    } catch (e) {
+      plan.warnings.push(`Não foi possível assinar digitalmente: ${e instanceof Error ? e.message : 'erro'}.`);
+    }
+  }
+  const warn = plan.warnings.length ? ` ${plan.warnings.join(' ')}` : '';
   const name = `${safeFileName(title)}.pdf`;
-  if (await webShare(new File([blob], name, { type: 'application/pdf' }), title)) return 'PDF compartilhado.';
-  await downloadBlob(name, blob, 'application/pdf');
-  return 'Este navegador não compartilha arquivos: o PDF foi baixado para você enviar.';
+  const outBlob = new Blob([bytes], { type: 'application/pdf' });
+
+  // APK: compartilha os bytes (assinados) pelo bridge, como no módulo Treinamentos.
+  const b = bridge();
+  if (b?.shareBase64File) {
+    const { bytesToBase64 } = await import('../../treinamentos/digitalSignature');
+    if (b.shareBase64File(bytesToBase64(bytes), 'application/pdf', name, title)) return `PDF compartilhado.${signedMsg}${warn}`;
+  }
+  if (await webShare(new File([outBlob], name, { type: 'application/pdf' }), title)) return `PDF compartilhado.${signedMsg}${warn}`;
+  await downloadBlob(name, outBlob, 'application/pdf');
+  return `Este navegador não compartilha arquivos: o PDF foi baixado para você enviar.${signedMsg}${warn}`;
 }
 
 /** Exportar Word (.doc). */

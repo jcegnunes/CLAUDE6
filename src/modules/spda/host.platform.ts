@@ -16,9 +16,10 @@ export const host: SpdaHost = {
     const u = DielectricStorageService.getCurrentUser();
     return u && u.id ? { id: u.id, name: u.name, role: u.role, cargo: u.cargo, creaOrCft: u.creaOrCft } : null;
   },
-  clients: () => DielectricStorageService.getClients(companyId() || undefined),
+  // só clientes/instrumentos do módulo SPDA (+ antigos sem marca, compartilhados)
+  clients: () => DielectricStorageService.getClients(companyId() || undefined, 'spda'),
   findClient: id => DielectricStorageService.getClients('ALL').find(c => c.id === id),
-  instruments: () => DielectricStorageService.getInstruments(companyId() || undefined),
+  instruments: () => DielectricStorageService.getInstruments(companyId() || undefined, 'spda'),
   // só as OS do módulo SPDA (as dos Ensaios de EPI e de outros módulos não aparecem)
   serviceOrders: () => DielectricStorageService.getServiceOrders(companyId() || undefined).filter(isSpdaServiceOrder),
   nextServiceOrderNumber: () => DielectricStorageService.generateNextOSNumber(),

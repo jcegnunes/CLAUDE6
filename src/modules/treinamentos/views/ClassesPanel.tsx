@@ -212,7 +212,7 @@ const ClassEditor: React.FC<{ turma: TrainingClass; onClose: () => void }> = ({ 
   const set = <K extends keyof TrainingClass>(k: K, v: TrainingClass[K]) => setT(prev => ({ ...prev, [k]: v }));
   const courses = getCourses().filter(c => c.active || c.id === turma.courseId);
   const instructors = getInstructors().filter(i => i.active || turma.instructorIds.includes(i.id));
-  const clients = useMemo(() => DielectricStorageService.getClients(currentCompanyId()), []);
+  const clients = useMemo(() => DielectricStorageService.getClients(currentCompanyId(), 'treinamentos'), []);
   const course = getCourse(t.courseId);
 
   const chooseCourse = (id: string) => {

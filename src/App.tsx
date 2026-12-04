@@ -157,6 +157,11 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentWorkspace?.id, activeView]);
 
+  // módulo ativo da sessão: novos clientes/instrumentos entram no módulo atual (cada módulo com sua lista)
+  useEffect(() => {
+    DielectricStorageService.setSessionModule(currentWorkspace?.id);
+  }, [currentWorkspace?.id]);
+
   /**
    * Sessão da empresa: remove do aparelho dados de outras empresas e inicia a
    * sincronização (restrita à empresa do usuário) com o Supabase.

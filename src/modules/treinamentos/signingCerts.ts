@@ -239,20 +239,27 @@ export interface SignaturePlan {
   warnings: string[];
 }
 
-/** Quem assina este certificado: Responsável Técnico e instrutores com certificado digital. */
-export async function planSignatures(
-  cert: TrainingCertificate,
-  options: { includeTechnicalResponsible?: boolean; maxInstructors?: number } = {}
-): Promise<SignaturePlan> {
+/** Um assinante desejado para um PDF (RT, instrutor ou outro papel reusável). */
+export interface WantedSigner {
+  type: SigningOwnerType;
+  id: string;
+  /** Nome exibido nos avisos e como fallback do carimbo. */
+  label: string;
+  /** Motivo gravado na assinatura PAdES. */
+  reason: string;
+  /** Chave do carimbo em `plan.stamps` ("rt" ou "ins:<id>"). */
+  stampKey: string;
+  /** Rótulo mostrado ao titular no app do provedor (certificado em nuvem). */
+  signLabel?: string;
+}
+
+/**
+ * Monta o plano de assinatura (signers + carimbos + avisos) para a lista de
+ * papéis desejados que tenham certificado digital cadastrado e válido.
+ * Base comum do Treinamentos (planSignatures) e dos laudos de SPDA/EPI (planRtSignature).
+ */
+export async function planOwnerSignatures(wanted: WantedSigner[]): Promise<SignaturePlan> {
   const plan: SignaturePlan = { signers: [], names: [], stamps: {}, warnings: [] };
-  const wanted: Array<{ type: SigningOwnerType; id: string; label: string }> = [];
-  const stampKey = (w: { type: SigningOwnerType; id: string }) => (w.type === 'rt' ? 'rt' : `ins:${w.id}`);
-  const includeRt = options.includeTechnicalResponsible !== false;
-  if (includeRt && cert.technicalResponsibleName && findSigningCert('rt', 'rt')) wanted.push({ type: 'rt', id: 'rt', label: cert.technicalResponsibleName });
-  const instructors = getInstructors();
-  cert.instructorIds.slice(0, options.maxInstructors ?? cert.instructorIds.length).forEach((id, i) => {
-    if (findSigningCert('instructor', id)) wanted.push({ type: 'instructor', id, label: cert.instructorNames[i] || instructors.find(x => x.id === id)?.name || 'Instrutor' });
-  });
   if (!wanted.length) return plan;
   if (!online()) {
     plan.warnings.push('Sem internet: o PDF sai sem assinatura digital.');
@@ -266,10 +273,10 @@ export async function planSignatures(
       continue;
     }
     if (m.kind === 'cloud' && isCloudSessionExpired(m)) {
-      plan.warnings.push(`Autorização do certificado em nuvem de ${w.label} venceu${m.tokenExpiresAt ? ` em ${new Date(m.tokenExpiresAt).toLocaleString('pt-BR')}` : ''}: renove em Instrutores. Não assinado.`);
+      plan.warnings.push(`Autorização do certificado em nuvem de ${w.label} venceu${m.tokenExpiresAt ? ` em ${new Date(m.tokenExpiresAt).toLocaleString('pt-BR')}` : ''}: renove o certificado. Não assinado.`);
       continue;
     }
-    const reason = w.type === 'rt' ? 'Responsável Técnico – certificado de treinamento' : 'Instrutor – certificado de treinamento';
+    const reason = w.reason;
     // dados lidos no cadastro do certificado; cadastros antigos: lê do arquivo agora
     let details = findSigningCert(w.type, w.id)?.details || null;
     if (!details) {
@@ -280,7 +287,7 @@ export async function planSignatures(
       : { cn: m.holderName || w.label, dn: '', reason, person: w.label, docLine: '' };
     if (m.kind === 'cloud') {
       const { provider, token, alias, certPem } = m;
-      const label = `Certificado de treinamento ${cert.certificateNumber || ''}`.trim();
+      const label = (w.signLabel || reason).trim();
       plan.signers.push({
         p12: new Uint8Array(), password: '', name: stamp.cn, reason,
         remote: { certPem, signHash: digest => signHashInCloud(provider, token, alias, digest, label) }
@@ -289,9 +296,40 @@ export async function planSignatures(
       plan.signers.push({ p12: m.p12, password: m.password, name: stamp.cn, reason });
     }
     plan.names.push(w.label);
-    plan.stamps[stampKey(w)] = stamp;
+    plan.stamps[w.stampKey] = stamp;
   }
   return plan;
+}
+
+/** Quem assina este certificado: Responsável Técnico e instrutores com certificado digital. */
+export async function planSignatures(
+  cert: TrainingCertificate,
+  options: { includeTechnicalResponsible?: boolean; maxInstructors?: number } = {}
+): Promise<SignaturePlan> {
+  const wanted: WantedSigner[] = [];
+  const signLabel = `Certificado de treinamento ${cert.certificateNumber || ''}`.trim();
+  const includeRt = options.includeTechnicalResponsible !== false;
+  if (includeRt && cert.technicalResponsibleName && findSigningCert('rt', 'rt')) {
+    wanted.push({ type: 'rt', id: 'rt', label: cert.technicalResponsibleName, reason: 'Responsável Técnico – certificado de treinamento', stampKey: 'rt', signLabel });
+  }
+  const instructors = getInstructors();
+  cert.instructorIds.slice(0, options.maxInstructors ?? cert.instructorIds.length).forEach((id, i) => {
+    if (findSigningCert('instructor', id)) {
+      wanted.push({ type: 'instructor', id, label: cert.instructorNames[i] || instructors.find(x => x.id === id)?.name || 'Instrutor', reason: 'Instrutor – certificado de treinamento', stampKey: `ins:${id}`, signLabel });
+    }
+  });
+  return planOwnerSignatures(wanted);
+}
+
+/**
+ * Plano de assinatura do Responsável Técnico para laudos/relatórios (SPDA e EPI).
+ * Usa o mesmo certificado 'rt' company-wide do Treinamentos. Sem cert cadastrado,
+ * devolve um plano vazio (o PDF sai só com a assinatura em imagem).
+ */
+export async function planRtSignature(reason: string, signLabel = reason): Promise<SignaturePlan> {
+  const cert = findSigningCert('rt', 'rt');
+  if (!cert) return { signers: [], names: [], stamps: {}, warnings: [] };
+  return planOwnerSignatures([{ type: 'rt', id: 'rt', label: cert.holderName || 'Responsável Técnico', reason, stampKey: 'rt', signLabel }]);
 }
 
 /** Algum certificado digital cadastrado para a empresa? */

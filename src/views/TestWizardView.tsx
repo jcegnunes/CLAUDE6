@@ -494,11 +494,11 @@ export const TestWizardView: React.FC<TestWizardViewProps> = ({
 
   // Load Initial Data
   useEffect(() => {
-    const clients = DielectricStorageService.getClients();
+    const clients = DielectricStorageService.getClients(undefined, DielectricStorageService.getSessionModule() || undefined);
     const orders = withoutSpdaOrders(DielectricStorageService.getServiceOrders());
     const eqs = DielectricStorageService.getEquipment();
     const norms = DielectricStorageService.getNorms();
-    const insts = DielectricStorageService.getInstruments();
+    const insts = DielectricStorageService.getInstruments(undefined, DielectricStorageService.getSessionModule() || undefined);
     const users = DielectricStorageService.getUsers();
     const comp = DielectricStorageService.getCompanyInfo();
     const tests = DielectricStorageService.getTests();
@@ -1077,7 +1077,7 @@ export const TestWizardView: React.FC<TestWizardViewProps> = ({
   // Function to explicitly link and persist EPI to Selected Company and Service Order
   const saveAndLinkEquipment = (shouldNotify = true): Equipment => {
     try {
-      const currentClients = clientsList.length > 0 ? clientsList : DielectricStorageService.getClients();
+      const currentClients = clientsList.length > 0 ? clientsList : DielectricStorageService.getClients(undefined, DielectricStorageService.getSessionModule() || undefined);
       const currentOrders = serviceOrders.length > 0 ? serviceOrders : withoutSpdaOrders(DielectricStorageService.getServiceOrders());
       const targetOS = selectedOS || currentOrders.find(o => o.id === selectedOSId);
       // Prioridade: cliente da OS > cliente escolhido > cliente do equipamento
@@ -1198,7 +1198,7 @@ export const TestWizardView: React.FC<TestWizardViewProps> = ({
     // Prioridade: cliente da OS > cliente escolhido > equipamento > ensaio em edição
     const osForClient = selectedOS || serviceOrders.find(o => o.id === selectedOSId);
     const preferredClientId = osForClient?.clientId || selectedClientId || selectedEquipment?.clientId || editingTest?.clientId;
-    const client = clientsList.find(c => c.id === preferredClientId) || DielectricStorageService.getClients().find(c => c.id === preferredClientId);
+    const client = clientsList.find(c => c.id === preferredClientId) || DielectricStorageService.getClients('ALL').find(c => c.id === preferredClientId);
     const clientName = client?.nomeFantasia || client?.razaoSocial || osForClient?.clientName || selectedEquipment?.clientName || editingTest?.clientName || 'Cliente Geral';
     const clientId = client?.id || preferredClientId || '';
 

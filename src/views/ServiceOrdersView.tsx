@@ -44,6 +44,12 @@ interface ServiceOrdersViewProps {
   spdaMode?: boolean;
 }
 
+/** Instrumentos padrão de uma OS de SPDA (continuidade + resistência de aterramento). */
+const defaultSpdaInstruments = (): NonNullable<ServiceOrder['spdaInstruments']> => [
+  { use: 'continuidade', description: 'Micro-ohmímetro / miliohmímetro 4 fios (1 A a 5 A)', model: '', serialNumber: '', calibrationCert: '' },
+  { use: 'aterramento', description: 'Terrômetro digital (medição informativa)', model: '', serialNumber: '', calibrationCert: '' }
+];
+
 export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTestForOS, onOpenReportForOS, spdaMode = false }) => {
   const defaultDescription = spdaMode ? SPDA_OS_DESCRIPTION : 'Ensaio de rotina e periódico em EPIs/EPCs dielétricos';
   const [serviceOrders, setServiceOrders] = useState<ServiceOrder[]>([]);
@@ -71,6 +77,17 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
   const [artFileUrl, setArtFileUrl] = useState<string | undefined>(undefined);
   const [artFileName, setArtFileName] = useState<string | undefined>(undefined);
   const [selectedEqIds, setSelectedEqIds] = useState<string[]>([]);
+  // SPDA: tipo de inspeção e instrumentos (ficam na OS; a inspeção herda)
+  const [spdaType, setSpdaType] = useState<'spda' | 'aterramento'>('spda');
+  const [spdaInstr, setSpdaInstr] = useState<NonNullable<ServiceOrder['spdaInstruments']>>(defaultSpdaInstruments);
+  const spdaLabInstruments = spdaMode ? DielectricStorageService.getInstruments(undefined, SPDA_MODULE_ID) : [];
+  const setSpdaInstrField = (idx: number, patch: Partial<NonNullable<ServiceOrder['spdaInstruments']>[number]>) =>
+    setSpdaInstr(prev => prev.map((ins, i) => (i === idx ? { ...ins, ...patch } : ins)));
+  const pickSpdaLabInstrument = (idx: number, id: string) => {
+    const li = spdaLabInstruments.find(x => x.id === id);
+    if (!li) return;
+    setSpdaInstrField(idx, { description: [li.type, li.manufacturer].filter(Boolean).join(' — '), model: li.model, serialNumber: li.serialNumber, calibrationCert: li.calibrationCertNumber, calibrationDate: li.calibrationDate, calibrationExpiry: li.calibrationExpiryDate });
+  };
 
   // Details Modal ART edit state
   const [isEditingDetailsArt, setIsEditingDetailsArt] = useState(false);
@@ -162,6 +179,8 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
     setSelectedEqIds([]);
     setScheduledDate(new Date().toISOString().split('T')[0]);
     setDescription(defaultDescription);
+    setSpdaType('spda');
+    setSpdaInstr(defaultSpdaInstruments());
     setEditingOS(null);
     setIsAddModalOpen(true);
   };
@@ -179,6 +198,8 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
     setArtFileUrl(os.artFileUrl);
     setArtFileName(os.artFileName);
     setSelectedEqIds(os.equipmentIds || []);
+    setSpdaType(os.spdaInspectionType || 'spda');
+    setSpdaInstr(os.spdaInstruments?.length ? os.spdaInstruments : defaultSpdaInstruments());
     setClientSearchFilter('');
     setEditingOS(os);
     setIsAddModalOpen(true);
@@ -218,7 +239,7 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
         artFileName,
         equipmentIds: selectedEqIds,
         // OS antiga do SPDA (sem marca) editada pelo módulo SPDA passa a ficar marcada
-        ...(spdaMode ? { module: SPDA_MODULE_ID } : {}),
+        ...(spdaMode ? { module: SPDA_MODULE_ID, spdaInspectionType: spdaType, spdaInstruments: spdaInstr } : {}),
         updatedAt: new Date().toISOString()
       };
       const saved = DielectricStorageService.saveServiceOrder(updatedOS);
@@ -252,7 +273,7 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
       artFileUrl,
       artFileName,
       equipmentIds: selectedEqIds,
-      ...(spdaMode ? { module: SPDA_MODULE_ID } : {}),
+      ...(spdaMode ? { module: SPDA_MODULE_ID, spdaInspectionType: spdaType, spdaInstruments: spdaInstr } : {}),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -1019,6 +1040,50 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
                   className="w-full p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 text-xs"
                 />
               </div>
+
+              {spdaMode && (
+                <>
+                  {/* SPDA: tipo de inspeção */}
+                  <div className="p-3.5 bg-teal-50/70 border border-teal-200 rounded-xl space-y-2">
+                    <label className="block font-bold text-slate-800 text-xs">Tipo de inspeção</label>
+                    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de inspeção">
+                      {([['spda', 'SPDA completo', 'Captação, descida, aterramento e DPS'], ['aterramento', 'Só aterramento', 'Somente o sistema de aterramento']] as const).map(([v, label, hint]) => (
+                        <button type="button" key={v} role="radio" aria-checked={spdaType === v} onClick={() => setSpdaType(v)}
+                          className={`text-left p-2.5 rounded-xl border transition-colors ${spdaType === v ? 'border-teal-600 bg-teal-50 ring-1 ring-teal-600' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
+                          <span className={`block text-xs font-bold ${spdaType === v ? 'text-teal-800' : 'text-slate-700'}`}>{label}</span>
+                          <span className="block text-[10px] text-slate-500 mt-0.5 leading-snug">{hint}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* SPDA: instrumentos de medição (antes ficavam na aba Dados) */}
+                  <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                    <label className="block font-bold text-slate-800 text-xs">Instrumentos de medição</label>
+                    {spdaInstr.map((ins, idx) => (
+                      <div key={ins.use} className="border border-slate-200 rounded-xl p-2.5 bg-white">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <span className="text-[11px] font-bold text-slate-800">{ins.use === 'continuidade' ? 'Ensaio de continuidade' : 'Resistência de aterramento'}</span>
+                          {spdaLabInstruments.length > 0 && (
+                            <select className="p-1.5 border border-slate-300 rounded-lg text-[11px] sm:max-w-[16rem]" value="" onChange={e => pickSpdaLabInstrument(idx, e.target.value)} aria-label="Usar instrumento cadastrado">
+                              <option value="">Usar instrumento cadastrado…</option>
+                              {spdaLabInstruments.map(i => <option key={i.id} value={i.id}>{i.type} {i.model} — nº {i.serialNumber}</option>)}
+                            </select>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                          <label className="block">Instrumento<input className="w-full p-1.5 border border-slate-300 rounded-lg mt-0.5" value={ins.description} onChange={e => setSpdaInstrField(idx, { description: e.target.value })} /></label>
+                          <label className="block">Modelo<input className="w-full p-1.5 border border-slate-300 rounded-lg mt-0.5" value={ins.model} onChange={e => setSpdaInstrField(idx, { model: e.target.value })} /></label>
+                          <label className="block">Nº de série<input className="w-full p-1.5 border border-slate-300 rounded-lg mt-0.5" value={ins.serialNumber} onChange={e => setSpdaInstrField(idx, { serialNumber: e.target.value })} /></label>
+                          <label className="block">Certificado de calibração<input className="w-full p-1.5 border border-slate-300 rounded-lg mt-0.5" value={ins.calibrationCert} onChange={e => setSpdaInstrField(idx, { calibrationCert: e.target.value })} /></label>
+                          <label className="block">Data da calibração<input type="date" className="w-full p-1.5 border border-slate-300 rounded-lg mt-0.5" value={ins.calibrationDate || ''} onChange={e => setSpdaInstrField(idx, { calibrationDate: e.target.value })} /></label>
+                          <label className="block">Validade da calibração<input type="date" className="w-full p-1.5 border border-slate-300 rounded-lg mt-0.5" value={ins.calibrationExpiry || ''} onChange={e => setSpdaInstrField(idx, { calibrationExpiry: e.target.value })} /></label>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
 
               {/* CAMPO ABAIXO DO ITEM 3: NÚMERO DA ART (ANOTAÇÃO DE RESPONSABILIDADE TÉCNICA) */}
               <div className="p-3.5 bg-amber-50/70 border border-amber-200/90 rounded-xl space-y-2.5">

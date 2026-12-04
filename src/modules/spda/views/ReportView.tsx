@@ -11,7 +11,7 @@ import { FileText, FileType2, Printer, RefreshCw, Share2, X } from 'lucide-react
 import { CHECKLIST_TEMPLATE, SUBSYSTEM_LABEL, SUBSYSTEM_ORDER } from '../checklist';
 import { readCompanyInfo } from '../repository';
 import { cleanCaption } from './PhotoReport';
-import { laudoIssued, laudoNumber, LAUDO_RESULT_LABEL, RESULT_LABEL, finalResult, resultFromVerdict, techText, type ShownResult } from '../techReport';
+import { laudoIssued, laudoNumber, LAUDO_RESULT_LABEL, RESULT_LABEL, finalResult, resultFromVerdict, techText, isAterr, type ShownResult } from '../techReport';
 import {
   INSPECTION_KIND_LABEL, levelParams, METHOD_LABEL, protectionLabel, TEST_STATUS_LABEL,
   CONTINUITY_KIND_LABEL, RESISTIVITY, fmtMilliOhm, continuityValueText, aboveDesign, currentOutOfRange, designValue, effectiveLimit, kindOf, theoreticalResistance,
@@ -28,6 +28,7 @@ import { exportWord, sharePdf, shareWord, viewPdf } from './documentActions';
 type DocAction = 'view_pdf' | 'share_pdf' | 'export_word' | 'share_word';
 import { SketchPrint, sketchOf } from './SketchSection';
 import { FopPrintBlock } from './PlateauChart';
+import { RtSignatureMark } from './RtDigitalSignatureNote';
 
 const PRINT_ROOT_ID = 'spda-print-root';
 const PRINT_CSS = `
@@ -69,8 +70,11 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   const improvements = listImprovements(v);
   const buildingsList = buildingsOf(v);
   const prog = checklistProgress(v.checklist, buildingsList);
+  // modo "só aterramento": mostra apenas o subsistema de aterramento nas seções do laudo
+  const aterrMode = isAterr(v);
+  const subOrder = aterrMode ? SUBSYSTEM_ORDER.filter(s => s === 'aterramento') : SUBSYSTEM_ORDER;
   // Documentação (geral da OS) + um bloco por edificação; sem edificações, um bloco único
-  const perBuildingSubs = SUBSYSTEM_ORDER.filter(isPerBuilding);
+  const perBuildingSubs = subOrder.filter(isPerBuilding);
   const checklistBlocks: Array<{ key: string; title?: string; buildingId?: string; subsystems: typeof SUBSYSTEM_ORDER; verdict?: Verdict }> = buildingsList.length
     ? [
         { key: 'doc', title: 'Documentação (geral da OS)', subsystems: ['documentacao'] },
@@ -79,12 +83,12 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
           title: `Edificação ${i + 1} — ${b.name || 'sem nome'}`, verdict: buildingVerdict({ ...v, buildings: buildingsList }, b.id)
         }))
       ]
-    : [{ key: 'all', subsystems: SUBSYSTEM_ORDER }];
+    : [{ key: 'all', subsystems: subOrder }];
   const bName = (id?: string) => buildingNameOf({ buildings: buildingsList }, id) || '—';
   const order = (id?: string) => { const i = buildingsList.findIndex(b => b.id === id); return i < 0 ? 999 : i; };
   const byBuilding = (a: { buildingId?: string }, b: { buildingId?: string }) => order(a.buildingId) - order(b.buildingId);
   // só o que foi ensaiado: continuidade com valor medido e aterramento com leitura
-  const continuitySorted = [...v.continuity].filter(isMeasured).sort(byBuilding);
+  const continuitySorted = [...v.continuity].filter(isMeasured).filter(t => !aterrMode || continuityGroupOf(t) === 'aterramento').sort(byBuilding);
   const groundingSorted = [...v.grounding].filter(g => groundingValue(g) !== null).sort(byBuilding);
   const evaluatedOf = (sub: SpdaSubsystem, buildingId?: string) => CHECKLIST_TEMPLATE.filter(i => i.subsystem === sub)
     .map(item => ({ item, a: answerOf(v.checklist, item.id, isPerBuilding(sub) ? buildingId : undefined) }))
@@ -118,6 +122,10 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
     parcial: 'bg-amber-50 border-amber-400 text-amber-800', incompleto: 'bg-slate-50 border-slate-400 text-slate-700'
   };
   const verdictCls = RESULT_CLS[result];
+  // modo "só aterramento": troca títulos/selo de "SPDA" por "sistema de aterramento"
+  const aterr = isAterr(v);
+  const sealTerm = v.stampTerm?.trim() || (aterr ? 'ATERRAMENTO' : 'SPDA');
+  const sealLabel = result === 'incompleto' ? LAUDO_RESULT_LABEL[result] : `${sealTerm} ${RESULT_LABEL[result]}`;
   const rt = company?.technicalResponsible;
   // executor dos ensaios = responsável técnico → só a assinatura do RT
   const normName = (s?: string) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -149,8 +157,8 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
       </div>
 
       <div className="text-center">
-        <h1 className="font-black text-sm sm:text-base text-[#0A2540] uppercase tracking-wide">{v.laudoTitle?.trim() || 'Laudo técnico de inspeção e ensaios do SPDA'}</h1>
-        <p className="text-[11px] text-slate-500">Sistema de Proteção contra Descargas Atmosféricas — ABNT NBR 5419:2026 (Partes 1 a 4)</p>
+        <h1 className="font-black text-sm sm:text-base text-[#0A2540] uppercase tracking-wide">{v.laudoTitle?.trim() || (aterr ? 'Laudo técnico de inspeção e ensaios do sistema de aterramento' : 'Laudo técnico de inspeção e ensaios do SPDA')}</h1>
+        <p className="text-[11px] text-slate-500">{aterr ? 'Sistema de aterramento — ABNT NBR 5419-3:2026 e ABNT NBR 15749:2009' : 'Sistema de Proteção contra Descargas Atmosféricas — ABNT NBR 5419:2026 (Partes 1 a 4)'}</p>
       </div>
 
       <Section n={1} title="Identificação do cliente e da estrutura">
@@ -165,7 +173,7 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
         </div>
       </Section>
 
-      <Section n={2} title="Edificações, características do SPDA e da inspeção" right={`${buildings.length} edificação(ões)`}>
+      <Section n={2} title={aterr ? 'Edificações, características do aterramento e da inspeção' : 'Edificações, características do SPDA e da inspeção'} right={`${buildings.length} edificação(ões)`}>
         {buildings.length > 0 && (
           <table className="w-full border-collapse mb-3">
             <thead><tr>
@@ -276,7 +284,7 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
         <p className="text-[10px] text-slate-500 mt-1">C = conforme · NC = não conforme · NA = não aplicável. Constam somente os itens avaliados na inspeção.</p>
       </Section>
 
-      <Section n={5} title="Ensaio de continuidade elétrica" right="NBR 5419-3:2026, Anexo F">
+      <Section n={5} title={aterr ? 'Ensaio de continuidade do aterramento' : 'Ensaio de continuidade elétrica'} right={aterr ? 'Continuidade do eletrodo de aterramento' : 'NBR 5419-3:2026, Anexo F'}>
         {continuitySorted.length === 0 ? <p className="text-slate-500">Não realizado (continuidade constatada visualmente, quando possível — 7.3.3 f).</p> : (
           <table className="w-full border-collapse">
             <thead><tr><th className={th}>Identificação</th>{buildingsList.length > 0 && <th className={th}>Edificação</th>}<th className={th}>Origem</th><th className={th}>Destino</th><th className={th}>Corrente injetada</th><th className={th}>Valor medido</th><th className={th}>Critério</th><th className={th}>Resultado</th></tr></thead>
@@ -313,13 +321,13 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
           </table>
         )}
         <p className="text-[10px] text-slate-500 mt-1">
-          Valores em miliohms (mΩ). Critério de aceitação: ≤ 200 mΩ (0,2 Ω — NBR 5419-3:2026, F.4.4) em todas as medições.
-          Instrumento a 4 fios, corrente injetada de 1 A a 5 A (F.1.3).
+          Valores em miliohms (mΩ). Critério de aceitação: ≤ 200 mΩ (0,2 Ω{aterr ? '' : ' — NBR 5419-3:2026, F.4.4'}) em todas as medições.
+          Instrumento a 4 fios, corrente injetada de 1 A a 5 A{aterr ? '.' : ' (F.1.3).'}
         </p>
       </Section>
 
-      <Section n={6} title="Resistência de aterramento (informativo)" right="NBR 5419-3:2026, 7.1.4">
-        <p className="text-[10px] text-slate-500 mb-1">A medição de resistência de aterramento não é necessária para a verificação da eficácia do SPDA (7.1.4); os valores abaixo são apenas registro.</p>
+      <Section n={6} title={aterr ? 'Resistência de aterramento' : 'Resistência de aterramento (informativo)'} right={aterr ? 'ABNT NBR 15749' : 'NBR 5419-3:2026, 7.1.4'}>
+        <p className="text-[10px] text-slate-500 mb-1">{aterr ? 'Medição da resistência de aterramento pelo método da queda de potencial (ABNT NBR 15749).' : 'A medição de resistência de aterramento não é necessária para a verificação da eficácia do SPDA (7.1.4); os valores abaixo são apenas registro.'}</p>
         {groundingSorted.length === 0 ? <p className="text-slate-500">Não realizada.</p> : (
           <table className="w-full border-collapse">
             <thead><tr>{buildingsList.length > 0 && <th className={th}>Edificação</th>}<th className={th}>Ponto</th><th className={th}>Método</th><th className={th}>S1 / S (62 %) / S2</th><th className={th}>Adotado</th><th className={th}>Projeto</th><th className={th}>Situação</th></tr></thead>
@@ -401,7 +409,7 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
       </Section>
 
       <Section n={9} title="Conclusão">
-        <div className={`border-2 rounded-lg px-3 py-2 text-center font-black text-sm ${verdictCls}`}>{LAUDO_RESULT_LABEL[result]}</div>
+        <div className={`border-2 rounded-lg px-3 py-2 text-center font-black text-sm ${verdictCls}`}>{sealLabel}</div>
         {buildingsList.length > 1 && (
           <ul className="mt-2 space-y-0.5">
             {buildingsList.map((b, i) => {
@@ -417,7 +425,7 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
       {/* Assinaturas */}
       {sameTechRt ? (
         <div className="pt-8 spda-avoid text-center text-xs max-w-[85mm] mx-auto">
-          {rt?.signatureUrl && <img src={rt.signatureUrl} alt="Assinatura do responsável técnico" className="h-12 mx-auto object-contain -mb-1" />}
+          <div className="min-h-[22mm] flex items-end justify-center">{<RtSignatureMark signatureUrl={rt?.signatureUrl} location={v.state || v.city} />}</div>
           <div className="border-t border-slate-500 pt-1 font-bold">{rt?.name || 'Responsável técnico'}</div>
           <div className="text-slate-500">{[rt?.title, rt?.creaNumber && `CREA ${rt.creaNumber}`].filter(Boolean).join(' — ') || 'Responsável técnico'}</div>
           <div className="text-slate-500">Inspeção, ensaios e responsabilidade técnica</div>
@@ -425,11 +433,12 @@ export const SpdaReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 items-end gap-6 pt-8 spda-avoid">
           <div className="text-center text-xs">
+            <div className="h-[22mm]" />
             <div className="border-t border-slate-500 pt-1 font-bold">{v.technicianName || 'Responsável pela inspeção'}</div>
             <div className="text-slate-500">{[v.technicianTitle, v.technicianCrea].filter(Boolean).join(' — ') || 'Inspeção e ensaios'}</div>
           </div>
           <div className="text-center text-xs">
-            {rt?.signatureUrl && <img src={rt.signatureUrl} alt="Assinatura do responsável técnico" className="h-12 mx-auto object-contain -mb-1" />}
+            <div className="min-h-[22mm] flex items-end justify-center">{<RtSignatureMark signatureUrl={rt?.signatureUrl} location={v.state || v.city} />}</div>
             <div className="border-t border-slate-500 pt-1 font-bold">{rt?.name || 'Responsável técnico'}</div>
             <div className="text-slate-500">{[rt?.title, rt?.creaNumber && `CREA ${rt.creaNumber}`].filter(Boolean).join(' — ') || 'Responsável técnico'}</div>
           </div>

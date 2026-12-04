@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { CHECKLIST_TEMPLATE, SUBSYSTEM_LABEL } from '../checklist';
-import { readCompanyInfo } from '../repository';
+import { readCompanyInfo, withOsData } from '../repository';
 import { CONTINUITY_GROUP_INFO, answerOf, buildingsOf, groundingValue, isPerBuilding, type ContinuityGroup } from '../rules';
 import type { SpdaBuilding, SpdaInspection, SpdaSubsystem } from '../types';
 import { formatDateBR } from '../../../utils/dateUtils';
@@ -120,10 +120,12 @@ export const ChecklistReport: React.FC<{ inspection: SpdaInspection; building?: 
       <p className="text-[10px] text-slate-500">C = conforme · NC = não conforme · NA = não aplicável{blank ? '' : ' · em branco = não avaliado'}</p>
       <div className="spda-avoid grid grid-cols-2 gap-6 pt-8 text-center text-[11px]">
         <div>
+          <div className="h-[22mm]" />
           <div className="border-t border-slate-500 pt-1 font-bold">{blank ? 'Inspetor' : v.technicianName || 'Responsável pela inspeção'}</div>
           <div className="text-slate-500">{blank ? 'Nome / registro' : [v.technicianTitle, v.technicianCrea].filter(Boolean).join(' — ') || 'Executado por'}</div>
         </div>
         <div>
+          <div className="h-[22mm]" />
           <div className="border-t border-slate-500 pt-1 font-bold">{blank ? 'Acompanhante (cliente)' : company?.technicalResponsible?.name || 'Responsável técnico'}</div>
           <div className="text-slate-500">{blank ? 'Nome / cargo' : 'Responsável técnico'}</div>
         </div>
@@ -140,11 +142,12 @@ const KIND_SHORT: Record<ReportKind, string> = {
 
 /** Abre o relatório escolhido (tipo, subsistema e abrangência) para ver, imprimir, salvar PDF ou Word. */
 export const ReportOutput: React.FC<{ inspection: SpdaInspection; kind: ReportKind; group: ReportGroup; buildingId: string; onClose: () => void }> = ({ inspection, kind, group, buildingId, onClose }) => {
-  const all = buildingsOf(inspection);
+  const withOs = withOsData(inspection); // tipo + instrumentos vêm da OS vinculada
+  const all = buildingsOf(withOs);
   const one = buildingId ? all.find(b => b.id === buildingId) : undefined;
   const list: Array<SpdaBuilding | undefined> = one ? [one] : all.length ? all : [undefined];
   const groups = group === 'todos' ? GROUPS : [group];
-  const v = one ? scopeInspection(inspection, one) : inspection;
+  const v = one ? scopeInspection(withOs, one) : withOs;
   const scopeTxt = one ? ` — ${one.name}` : all.length > 1 ? ' — todas as edificações' : '';
   const groupTxt = KIND_SHORT[kind] && REPORT_KINDS.find(k => k.v === kind)?.groups && group !== 'todos' ? ` — ${CONTINUITY_GROUP_INFO[group].label}` : '';
   const title = `${KIND_SHORT[kind]}${groupTxt}${scopeTxt} — ${inspection.number}`;

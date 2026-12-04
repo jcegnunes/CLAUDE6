@@ -83,7 +83,8 @@ export const LabInstrumentsView: React.FC = () => {
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadInstruments = () => {
-    const instList = DielectricStorageService.getInstruments();
+    // cada módulo com a sua lista: mostra só os instrumentos do módulo atual (+ antigos sem marca)
+    const instList = DielectricStorageService.getInstruments(undefined, DielectricStorageService.getSessionModule() || undefined);
     setInstruments(instList);
 
     // Carregar tipos customizados salvos e tipos existentes nos instrumentos

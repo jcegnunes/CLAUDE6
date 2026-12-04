@@ -24,6 +24,7 @@ import { ContinuityDiagram, FallOfPotentialDiagram } from './MethodDiagrams';
 import { SUBSYSTEMS_OF, sheetTests } from './ContinuitySheet';
 import { cleanCaption, photoEntries, type PhotoEntry } from './PhotoReport';
 import { PlateauChart } from './PlateauChart';
+import { RtSignatureMark } from './RtDigitalSignatureNote';
 import { describeSubsystems, type SubsystemKey } from '../systemDescriptions';
 import { AirTerminationArt } from './AirTerminationArt';
 import { DownConductorArt } from './DownConductorArt';
@@ -263,6 +264,10 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   const sameTech = !!(norm(v.technicianName) && rt?.name && norm(v.technicianName) === norm(rt.name));
   const buildings = buildingsOf(v);
   const multi = buildings.length > 1;
+  // modo "só aterramento": foca no subsistema de aterramento e troca os textos/títulos de SPDA
+  const isAterr = v.inspectionType === 'aterramento';
+  const activeGroups: ContinuityGroup[] = isAterr ? ['aterramento'] : GROUPS;
+  const docTerm = isAterr ? 'sistema de aterramento' : 'SPDA';
   const ncsAll = listNonConformities(v);
   const improvementsAll = listImprovements(v);
   const verdict = finalResult(v);
@@ -289,7 +294,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   let photoNo = 1;
   const perBuilding = (buildings.length ? buildings : [undefined]).map(b => ({
     b,
-    groups: GROUPS.flatMap(g => {
+    groups: activeGroups.flatMap(g => {
       const d = groupData(v, b, g, photoNo, ncsAll);
       if (!d.hasData) return [];
       photoNo += d.photos.length;
@@ -400,7 +405,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
     const a = folhaOf(t.key), b = t.until ? folhaOf(t.until) : a;
     return b > a ? `${a}–${b}` : String(a);
   };
-  const ctx: Ctx = { v, company, docNo, rev, total: pages.length, buildingsTxt, reportTitle: v.reportTitle?.trim() || 'Relatório técnico de inspeção e ensaios do SPDA' };
+  const ctx: Ctx = { v, company, docNo, rev, total: pages.length, buildingsTxt, reportTitle: v.reportTitle?.trim() || (isAterr ? 'Relatório técnico de inspeção e ensaios do sistema de aterramento' : 'Relatório técnico de inspeção e ensaios do SPDA') };
 
   // ---------------------------------------------- folhas
   function Cover() {
@@ -418,8 +423,8 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
         </div>
         <div className="mt-24">
           <p className="text-[11.5px] font-bold uppercase tracking-[0.3em]" style={{ color: ACC }}>Relatório técnico · {docNo}</p>
-          <h1 className="mt-3 font-black text-[33px] leading-[1.15]" style={{ color: NAVY }}>{v.reportTitle?.trim() || <>Inspeção e ensaios do Sistema de<br />Proteção contra Descargas<br />Atmosféricas — SPDA</>}</h1>
-          <p className="mt-3 text-[12px] text-slate-600">ABNT NBR 5419:2026, Partes 1 a 4 · ABNT NBR 15749:2009</p>
+          <h1 className="mt-3 font-black text-[33px] leading-[1.15]" style={{ color: NAVY }}>{v.reportTitle?.trim() || (isAterr ? <>Inspeção e ensaios do<br />Sistema de Aterramento</> : <>Inspeção e ensaios do Sistema de<br />Proteção contra Descargas<br />Atmosféricas — SPDA</>)}</h1>
+          <p className="mt-3 text-[12px] text-slate-600">{isAterr ? 'ABNT NBR 5419-3:2026 (Seção 5.5 e Anexo F) · ABNT NBR 15749:2009' : 'ABNT NBR 5419:2026, Partes 1 a 4 · ABNT NBR 15749:2009'}</p>
           <div className="mt-9">
             <p className="font-bold text-[18px]" style={{ color: NAVY }}>{buildings.map(b => b.name).filter(Boolean).join(' · ') || '—'}</p>
             <p className="text-[13px] text-slate-800 mt-1">{v.clientName}</p>
@@ -632,7 +637,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
 
   /** Subsistemas mostrados de uma edificação (não vazios ou com medições). (função içada: usada antes, na montagem das folhas) */
   function shownSubsystems(b: SpdaBuilding) {
-    return describeSubsystems(v, b).filter(sd => !sd.empty || allGroups.some(d => d.b?.id === b.id && d.group === sd.key));
+    return describeSubsystems(v, b).filter(sd => (!isAterr || sd.key === 'aterramento') && (!sd.empty || allGroups.some(d => d.b?.id === b.id && d.group === sd.key)));
   }
   /** Nº de fotos da descrição dos subsistemas de uma edificação (para numerar "Foto 5.x" de forma contínua entre as folhas). */
   function subsystemPhotoCount(b: SpdaBuilding) {
@@ -1056,7 +1061,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
         <Para text={techText(v, 'recomendacoes')} />
 
         <H1 n="9">Conclusão e parecer técnico</H1>
-        <VerdictPanel verdict={verdict} label={`${v.stampTerm?.trim() || 'SPDA'} ${VERDICT_SHORT[verdict]}`}><Para text={techText(v, 'conclusao')} /></VerdictPanel>
+        <VerdictPanel verdict={verdict} label={`${v.stampTerm?.trim() || (isAterr ? 'ATERRAMENTO' : 'SPDA')} ${VERDICT_SHORT[verdict]}`}><Para text={techText(v, 'conclusao')} /></VerdictPanel>
         <Cap>Os resultados referem-se exclusivamente às condições observadas na data da inspeção. Partes ocultas ou inacessíveis (eletrodos enterrados, armaduras) foram avaliadas indiretamente pelos ensaios de continuidade.</Cap>
 
         <H1 n="10">Responsabilidade técnica e anexos</H1>
@@ -1078,7 +1083,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
         {sameTech ? (
           // executor dos ensaios = responsável técnico: uma única assinatura (a do RT)
           <div className="spda-avoid pt-14 text-center text-[11px] max-w-[85mm] mx-auto">
-            {rt?.signatureUrl && <img src={rt.signatureUrl} alt="Assinatura do responsável técnico" className="h-12 mx-auto object-contain -mb-1" />}
+            <div className="min-h-[22mm] flex items-end justify-center">{<RtSignatureMark signatureUrl={rt?.signatureUrl} location={v.state || v.city} />}</div>
             <div className="border-t border-slate-500 pt-1 font-bold">{rt?.name || 'Responsável técnico'}</div>
             <div className="text-slate-600">{rtLine}</div>
             <div className="text-slate-500">Execução da inspeção e dos ensaios · Responsável técnico{company?.name ? ` · ${company.name}` : ''}</div>
@@ -1086,12 +1091,13 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
         ) : (
           <div className="spda-avoid grid grid-cols-2 gap-10 pt-14 text-center text-[11px]">
             <div>
+              <div className="h-[22mm]" />
               <div className="border-t border-slate-500 pt-1 font-bold">{v.technicianName || 'Técnico de campo'}</div>
               <div className="text-slate-600">{[v.technicianTitle, v.technicianCrea].filter(Boolean).join(' — ')}</div>
               <div className="text-slate-500">Execução da inspeção e dos ensaios</div>
             </div>
             <div>
-              {rt?.signatureUrl && <img src={rt.signatureUrl} alt="Assinatura do responsável técnico" className="h-12 mx-auto object-contain -mb-1" />}
+              <div className="min-h-[22mm] flex items-end justify-center">{<RtSignatureMark signatureUrl={rt?.signatureUrl} location={v.state || v.city} />}</div>
               <div className="border-t border-slate-500 pt-1 font-bold">{rt?.name || 'Responsável técnico'}</div>
               <div className="text-slate-600">{rtLine}</div>
               <div className="text-slate-500">{company?.name}</div>

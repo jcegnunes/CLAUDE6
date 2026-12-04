@@ -72,7 +72,7 @@ export const AndroidFieldModeView: React.FC<AndroidFieldModeViewProps> = ({
   const equipment = DielectricStorageService.getEquipment();
   const tests = DielectricStorageService.getTests();
   const serviceOrders = withoutSpdaOrders(DielectricStorageService.getServiceOrders());
-  const clients = DielectricStorageService.getClients();
+  const clients = DielectricStorageService.getClients(undefined, DielectricStorageService.getSessionModule() || undefined);
   
   const today = new Date().toISOString().split('T')[0];
   const dueEquipment = equipment.filter(e => !e.nextTestDueDate || e.nextTestDueDate <= today);

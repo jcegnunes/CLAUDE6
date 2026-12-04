@@ -353,6 +353,18 @@ export function readServiceOrders(clientId?: string): ServiceOrder[] {
   }
 }
 
+/** Resolve o tipo de inspeção e os instrumentos a partir da OS vinculada (editados na OS); senão, usa os da inspeção. */
+export function withOsData(v: SpdaInspection): SpdaInspection {
+  if (!v.serviceOrderId) return v;
+  let os: ServiceOrder | undefined;
+  try { os = host.serviceOrders().find(o => o.id === v.serviceOrderId); } catch { os = undefined; }
+  if (!os) return v;
+  const instruments: InstrumentInfo[] = os.spdaInstruments?.length
+    ? os.spdaInstruments.map(i => ({ use: (i.use === 'aterramento' ? 'aterramento' : 'continuidade') as InstrumentInfo['use'], description: i.description, model: i.model, serialNumber: i.serialNumber, calibrationCert: i.calibrationCert, calibrationDate: i.calibrationDate, calibrationExpiry: i.calibrationExpiry }))
+    : v.instruments;
+  return { ...v, instruments, inspectionType: os.spdaInspectionType || v.inspectionType };
+}
+
 /** Descrição da OS gerada a partir da inspeção: o texto padrão do módulo SPDA. */
 export function serviceOrderNotes(_insp?: Pick<SpdaInspection, 'number'>): string {
   return SPDA_OS_DESCRIPTION;

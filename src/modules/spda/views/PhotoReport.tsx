@@ -216,11 +216,12 @@ export const PhotoReport: React.FC<{
 
       {!embedded && <div className="spda-avoid grid grid-cols-2 gap-6 pt-8 text-center text-[11px]">
         <div>
+          <div className="h-[22mm]" />
           <div className="border-t border-slate-500 pt-1 font-bold">{v.technicianName || 'Responsável pela inspeção'}</div>
           <div className="text-slate-500">{[v.technicianTitle, v.technicianCrea].filter(Boolean).join(' — ') || 'Executado por'}</div>
         </div>
         <div>
-          {rt?.signatureUrl && <img src={rt.signatureUrl} alt="Assinatura do responsável técnico" className="h-12 mx-auto object-contain -mb-1" />}
+          <div className="h-[22mm] flex items-end justify-center">{rt?.signatureUrl && <img src={rt.signatureUrl} alt="Assinatura do responsável técnico" className="max-h-[20mm] object-contain -mb-1" />}</div>
           <div className="border-t border-slate-500 pt-1 font-bold">{rt?.name || 'Responsável técnico'}</div>
           <div className="text-slate-500">{[rt?.title, rt?.creaNumber && `CREA ${rt.creaNumber}`].filter(Boolean).join(' — ') || 'Responsável técnico'}</div>
         </div>

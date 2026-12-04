@@ -88,7 +88,7 @@ export const EquipmentView: React.FC<EquipmentViewProps> = ({
 
   const loadData = () => {
     setEquipmentList(DielectricStorageService.getEquipment());
-    setClients(DielectricStorageService.getClients());
+    setClients(DielectricStorageService.getClients(undefined, DielectricStorageService.getSessionModule() || undefined));
   };
 
   useEffect(() => {

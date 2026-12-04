@@ -55,7 +55,8 @@ export const ClientsView: React.FC = () => {
   const [addressZip, setAddressZip] = useState('');
 
   const loadClients = () => {
-    setClients(DielectricStorageService.getClients());
+    // cada módulo com a sua lista: mostra só os clientes do módulo atual (+ antigos sem marca)
+    setClients(DielectricStorageService.getClients(undefined, DielectricStorageService.getSessionModule() || undefined));
   };
 
   useEffect(() => {

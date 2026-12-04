@@ -12,8 +12,41 @@ import { displayUnit, generateGaugeCanvasDataUrl, leakageGaugeScale } from '../u
 import { generateInductionChartDataUrl } from '../utils/inductionChart';
 import { technicianCrea } from '../utils/technicianCrea';
 import { fmtBr1, INDUCTION_DETECTOR_CLASS, INDUCTION_DETECTOR_NOTE, normalizeInductionPoints } from './inductionDetectorService';
-import { saveDocLocally } from '../utils/nativeFileSaver';
+import { saveDocLocally, saveFileLocally, type LocalFileCategory } from '../utils/nativeFileSaver';
 import { cleanSignatureImage } from '../utils/signatureCleaner';
+
+/**
+ * Salva o PDF assinando-o digitalmente com o certificado ICP-Brasil do Responsável Técnico,
+ * quando houver cert válido e internet (mesmo cert do módulo Treinamentos). Sem cert/offline,
+ * salva o PDF normal (só com a assinatura em imagem).
+ */
+async function signAndSaveDoc(doc: jsPDF, filename: string, title: string, category: LocalFileCategory): Promise<void> {
+  try {
+    const { planRtSignature } = await import('../modules/treinamentos/signingCerts');
+    const plan = await planRtSignature('Responsável Técnico – laudo de ensaio', title);
+    if (plan.signers.length) {
+      let bytes: Uint8Array = new Uint8Array(doc.output('arraybuffer'));
+      const { signPdf } = await import('../modules/treinamentos/digitalSignature');
+      bytes = await signPdf(bytes, plan.signers);
+      await saveFileLocally({ filename, data: bytes, mimeType: 'application/pdf', title, category, openAfterSave: false, cacheOffline: true });
+      return;
+    }
+  } catch (err) {
+    console.warn('Assinatura digital do laudo falhou; salvando sem assinatura:', err);
+  }
+  await saveDocLocally(doc, filename, title, category);
+}
+
+/** Há certificado digital do RT válido cadastrado? (para o selo visível no PDF) */
+async function rtHasValidCert(): Promise<boolean> {
+  try {
+    const { findSigningCert } = await import('../modules/treinamentos/signingCerts');
+    const c = findSigningCert('rt', 'rt');
+    return !!c && new Date(c.validTo).getTime() >= Date.now();
+  } catch {
+    return false;
+  }
+}
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise(resolve => {
@@ -1435,6 +1468,13 @@ export async function renderLaudoToDoc(
   doc.setTextColor(textMuted[0], textMuted[1], textMuted[2]);
   doc.text(`${test.techResponsibleCrea} • Responsável Técnico`, rtX + sigColW / 2, sigLineY + 6.0, { align: 'center' });
 
+  if (await rtHasValidCert()) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(4.6);
+    doc.setTextColor(bluePrimary[0], bluePrimary[1], bluePrimary[2]);
+    doc.text('Assinado digitalmente • ICP-Brasil', rtX + sigColW / 2, sigLineY + 8.6, { align: 'center' });
+  }
+
   // 3. Validação Digital QR Code
   const qrX = margin + (sigColW * 2) + 8;
   if (qrDataUrl) {
@@ -1641,7 +1681,7 @@ export async function exportLaudoPDF(test: TestRecord, company: CompanyLabInfo):
   const logoDataUrl = company.logoUrl ? await loadImageAsDataUrl(company.logoUrl) : null;
   await renderLaudoToDoc(doc, test, company, logoDataUrl, true);
   const filename = generateLaudoFileName(test);
-  await saveDocLocally(doc, filename, `Laudo Técnico - ${test.equipmentTag} (${test.reportNumber})`, 'laudo');
+  await signAndSaveDoc(doc, filename, `Laudo Técnico - ${test.equipmentTag} (${test.reportNumber})`, 'laudo');
 }
 
 export async function renderCertificadoToDoc(
@@ -1830,7 +1870,17 @@ export async function renderCertificadoToDoc(
   doc.text(`Responsável Técnico: ${test.techResponsibleName} (${test.techResponsibleCrea})`, margin + 10, certSigLineY + 3.8);
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(80, 80, 80);
-  doc.text(`Consulte a autenticidade deste certificado escaneando o QR Code ou em ${ValidationPortalService.buildPublicValidationUrl(test.validationCode)}`, margin + 10, certSigLineY + 7.5);
+  const certRtDigital = await rtHasValidCert();
+  if (certRtDigital) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(5);
+    doc.setTextColor(primaryNavy[0], primaryNavy[1], primaryNavy[2]);
+    doc.text('Assinado digitalmente • ICP-Brasil', margin + 10, certSigLineY + 6.2);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.5);
+    doc.setTextColor(80, 80, 80);
+  }
+  doc.text(`Consulte a autenticidade deste certificado escaneando o QR Code ou em ${ValidationPortalService.buildPublicValidationUrl(test.validationCode)}`, margin + 10, certSigLineY + (certRtDigital ? 9.2 : 7.5));
 }
 
 export async function exportCertificadoPDF(test: TestRecord, company: CompanyLabInfo): Promise<void> {
@@ -1843,7 +1893,7 @@ export async function exportCertificadoPDF(test: TestRecord, company: CompanyLab
   const logoDataUrl = company.logoUrl ? await loadImageAsDataUrl(company.logoUrl) : null;
   await renderCertificadoToDoc(doc, test, company, logoDataUrl, true);
   const filename = generateCertificadoFileName(test);
-  await saveDocLocally(doc, filename, `Certificado de Conformidade - ${test.equipmentTag} (${test.certificateNumber || test.reportNumber})`, 'certificado');
+  await signAndSaveDoc(doc, filename, `Certificado de Conformidade - ${test.equipmentTag} (${test.certificateNumber || test.reportNumber})`, 'certificado');
 }
 
 /**
@@ -1876,7 +1926,7 @@ export async function exportMultipleLaudosCombinedPDF(
 
   const todayStr = new Date().toISOString().split('T')[0];
   const filename = `Laudos_Dieletricos_Compilado_${tests.length}_itens_${todayStr}.pdf`;
-  await saveDocLocally(doc, filename, `Compilado de Laudos Técnicos (${tests.length} itens)`, 'laudo');
+  await signAndSaveDoc(doc, filename, `Compilado de Laudos Técnicos (${tests.length} itens)`, 'laudo');
 }
 
 /**
@@ -1912,7 +1962,7 @@ export async function exportMultipleCertificadosCombinedPDF(
 
   const todayStr = new Date().toISOString().split('T')[0];
   const filename = `Certificados_Conformidade_Compilado_${approvedTests.length}_itens_${todayStr}.pdf`;
-  await saveDocLocally(doc, filename, `Compilado de Certificados (${approvedTests.length} itens)`, 'certificado');
+  await signAndSaveDoc(doc, filename, `Compilado de Certificados (${approvedTests.length} itens)`, 'certificado');
 }
 
 /**

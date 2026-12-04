@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, ClipboardCheck, FileText, Pencil, Plus, RotateCcw, Trash2, Zap } from 'lucide-react';
 import {
-  canEditSpda, createInspection, deleteInspection, getInspection, listInspections, saveInspection, subscribeSpda
+  canEditSpda, createInspection, deleteInspection, getInspection, listInspections, saveInspection, subscribeSpda, withOsData
 } from '../repository';
 import {
   NORM_LABEL, protectionLabel, checklistProgress, continuityStatus, inspectionVerdict,
@@ -20,7 +20,6 @@ import { GuidedBar, GuidedFooter, startGuided, takePendingTab, useGuidedId } fro
 import { GeneralTab } from './GeneralTab';
 import { ChecklistTab } from './ChecklistTab';
 import { BuildingsSection } from './BuildingsSection';
-import { InstrumentsSection } from './InstrumentsSection';
 import { NewInspectionDialog } from './NewInspectionDialog';
 import { ReportOverlay } from './ReportView';
 import { ReportOutput } from './ReportTypes';
@@ -61,7 +60,8 @@ const Header: React.FC<{ title: string; right?: React.ReactNode }> = ({ title, r
 
 // ------------------------------------------------------------------- editor
 const Editor: React.FC<{ initial: SpdaInspection; onBack: () => void }> = ({ initial, onBack }) => {
-  const [draft, setDraft] = useState<SpdaInspection>(initial);
+  // tipo + instrumentos vêm da OS vinculada (editados na OS); o rascunho já abre com eles
+  const [draft, setDraft] = useState<SpdaInspection>(() => withOsData(initial));
   const [tab, setTab] = useState<Tab>(() => takePendingTab() || 'dados');
   const guidedId = useGuidedId();
   const guided = guidedId === draft.id;
@@ -159,7 +159,7 @@ const Editor: React.FC<{ initial: SpdaInspection; onBack: () => void }> = ({ ini
 
       {showDados && (guided
         ? (
-          // passo a passo (nova inspeção): cadastro das edificações + instrumentos de medição
+          // passo a passo (nova inspeção): cadastro das edificações (instrumentos ficam na OS)
           <>
             <BuildingsSection
               buildings={buildings}
@@ -168,7 +168,6 @@ const Editor: React.FC<{ initial: SpdaInspection; onBack: () => void }> = ({ ini
               startEditing={freshInspection}
               onEditingChange={setBuildingEditing}
             />
-            <InstrumentsSection value={draft} onChange={patch} readOnly={readOnly} />
           </>
         )
         : <GeneralTab value={draft} onChange={patch} readOnly={readOnly} />)}
@@ -417,7 +416,7 @@ export const SpdaModuleView: React.FC = () => {
       )}
       {reportId && getInspection(reportId) && (
         <ReportOverlay
-          inspection={getInspection(reportId)!}
+          inspection={withOsData(getInspection(reportId)!)}
           onClose={closeListReport}
           readOnly={!canEdit}
           onPatch={p => { const cur = getInspection(reportId); if (cur) saveInspection({ ...cur, ...p }); }}
