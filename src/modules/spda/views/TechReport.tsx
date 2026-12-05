@@ -1,9 +1,10 @@
 /**
  * Relatório técnico do SPDA (menu Relatório), no padrão "RT" de folhas numeradas:
  * capa · controle do documento e sumário · 1 resumo executivo · 2 objetivo e escopo · 3 referências normativas ·
- * 4 caracterização da edificação · 5 metodologia (inspeção, continuidade, queda de potencial, critérios,
- * instrumentos e condições) · 6 folhas de ensaio e relatórios fotográficos por subsistema (por edificação) ·
- * 7 não conformidades e recomendações · 8 conclusão e parecer · 9 responsabilidade técnica e anexos.
+ * 4 caracterização da edificação · 5 os subsistemas do SPDA e os ensaios realizados (guia geral) ·
+ * 6 descrição dos subsistemas evidenciados na inspeção · 7 metodologia (inspeção, continuidade, queda de
+ * potencial, critérios, instrumentos e condições) · 8 folhas de ensaio e relatórios fotográficos por subsistema
+ * (por edificação) · 9 não conformidades e recomendações · 10 conclusão e parecer · 11 responsabilidade técnica e anexos.
  * Todas as folhas têm o cabeçalho (empresa, documento, revisão, folha) e o rodapé do documento.
  */
 import React from 'react';
@@ -26,6 +27,8 @@ import { cleanCaption, photoEntries, type PhotoEntry } from './PhotoReport';
 import { PlateauChart } from './PlateauChart';
 import { RtSignatureMark } from './RtDigitalSignatureNote';
 import { describeSubsystems, type SubsystemKey } from '../systemDescriptions';
+import { subsystemGuide, type SubsystemGuideEntry } from '../subsystemGuide';
+import { SpdaOverviewDiagram } from './SpdaOverviewDiagram';
 import { AirTerminationArt } from './AirTerminationArt';
 import { DownConductorArt } from './DownConductorArt';
 import { GroundingSystemArt } from './GroundingSystemArt';
@@ -154,7 +157,7 @@ type Ctx = {
   v: SpdaInspection; company: ReturnType<typeof readCompanyInfo>; docNo: string; rev: string; total: number; buildingsTxt: string; reportTitle: string;
 };
 /** Folha: cabeçalho (empresa · título · documento/rev./folha), conteúdo e rodapé no pé da folha. */
-const Sheet: React.FC<{ ctx: Ctx; folha: number; subtitle?: string; first?: boolean; children: React.ReactNode }> = ({ ctx, folha, first, children }) => {
+const Sheet: React.FC<{ ctx: Ctx; folha: number; subtitle?: string; first?: boolean; fill?: boolean; children: React.ReactNode }> = ({ ctx, folha, first, fill, children }) => {
   const c = ctx.company;
   // rodapé com os dados cadastrados da empresa (site e redes sociais), cada um com seu ícone
   const contactItems = [
@@ -185,7 +188,7 @@ const Sheet: React.FC<{ ctx: Ctx; folha: number; subtitle?: string; first?: bool
           </table>
         </div>
       )}
-      <div className="flex-1">{children}</div>
+      <div className={`flex-1 ${fill ? 'flex flex-col' : ''}`}>{children}</div>
       {!first && (
         <div className="spda-avoid border-t border-slate-300 pt-1 mt-2 text-[10px] text-slate-500">
           <div className="flex justify-between gap-3">
@@ -220,7 +223,7 @@ export type GroupData = {
 };
 
 export function groupData(v: SpdaInspection, b: SpdaBuilding | undefined, group: ContinuityGroup, startPhoto: number, ncsAll: NonConformity[]): GroupData {
-  // fotos dos sistemas existentes ficam só no capítulo 5 (descrição dos subsistemas)
+  // fotos dos sistemas existentes ficam só no capítulo 6 (descrição dos subsistemas)
   const photos = photoEntries(v, b, group).filter(p => p.source !== 'sistema').map((p, i) => ({ ...p, n: startPhoto + i }));
   const numOf = (pred: (p: PhotoEntry) => boolean) => photos.filter(pred).map(p => p.n);
   const items = CHECKLIST_TEMPLATE.filter(i => SUBSYSTEMS_OF[group].includes(i.subsystem)).map(i => {
@@ -318,7 +321,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   const temp = v.weather?.match(/-?\d+(?:[.,]\d+)?\s*°\s*C/)?.[0];
 
   // ---------------------------------------------- monta as folhas (para numerar e montar o sumário)
-  type PageDef = { key: string; subtitle?: string; alias?: string; render: (folha: number) => React.ReactNode };
+  type PageDef = { key: string; subtitle?: string; alias?: string; fill?: boolean; render: (folha: number) => React.ReactNode };
   const pages: PageDef[] = [];
   const toc: Array<{ n: string; title: string; key: string; level: 1 | 2; until?: string }> = [];
   const add = (p: PageDef) => pages.push(p);
@@ -330,8 +333,13 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   toc.push({ n: '2', title: 'Objetivo e escopo', key: 'escopo', level: 1 }, { n: '3', title: 'Referências normativas', key: 'escopo', level: 1 },
     { n: '4', title: multi ? 'Caracterização das edificações' : 'Caracterização da edificação', key: 'escopo', level: 1 });
   add({ key: 'escopo', render: () => <Scope /> });
-  // capítulo 5 — subsistemas evidenciados na inspeção (após a caracterização)
-  toc.push({ n: '5', title: 'Descrição dos subsistemas evidenciados na inspeção', key: 'subsistemas', level: 1 });
+  // capítulo 5 — os subsistemas do SPDA e os ensaios realizados (genérico, antecede a descrição evidenciada)
+  toc.push({ n: '5', title: isAterr ? 'O sistema de aterramento e os ensaios realizados' : 'Os subsistemas do SPDA e os ensaios realizados', key: 'guia', level: 1 });
+  add({ key: 'guia', render: () => <SubsystemGuideChapter /> });
+  // equipotencialização/DPS + figura-resumo (centralizada), em folha própria (só SPDA completo)
+  if (!isAterr) add({ key: 'guia_fig', fill: true, render: () => <SubsystemOverviewPage /> });
+  // capítulo 6 — subsistemas evidenciados na inspeção (após a caracterização)
+  toc.push({ n: '6', title: 'Descrição dos subsistemas evidenciados na inspeção', key: 'subsistemas', level: 1 });
   if (buildings.length === 0) {
     add({ key: 'subsistemas', render: () => <SubsystemContainer bi={0} intro startPhoto={0} /> });
   } else {
@@ -343,26 +351,26 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
       add({ key: bi === 0 ? 'subsistemas' : `sub_${b.id}`, subtitle: b.name || `Edificação ${bi + 1}`, render: () => <SubsystemContainer b={b} bi={bi} intro={bi === 0} startPhoto={start} /> });
     });
   }
-  toc.push({ n: '6', title: 'Metodologia', key: 'metodo1', level: 1 },
-    { n: '6.1', title: 'Inspeção visual', key: 'metodo1', level: 2 },
-    { n: '6.2', title: 'Continuidade elétrica — descidas e eletrodo de aterramento', key: 'metodo1', level: 2 },
-    { n: '6.3', title: 'Resistência de aterramento — queda de potencial', key: 'metodo1', level: 2 },
-    { n: '6.4', title: 'Critérios de aceitação', key: 'metodo2', level: 2 },
-    { n: '6.5', title: 'Instrumentos utilizados', key: 'metodo2', level: 2 },
-    { n: '6.6', title: 'Condições do ensaio', key: 'metodo2', level: 2 });
+  toc.push({ n: '7', title: 'Metodologia', key: 'metodo1', level: 1 },
+    { n: '7.1', title: 'Inspeção visual', key: 'metodo1', level: 2 },
+    { n: '7.2', title: 'Continuidade elétrica — descidas e eletrodo de aterramento', key: 'metodo1', level: 2 },
+    { n: '7.3', title: 'Resistência de aterramento — queda de potencial', key: 'metodo1', level: 2 },
+    { n: '7.4', title: 'Critérios de aceitação', key: 'metodo2', level: 2 },
+    { n: '7.5', title: 'Instrumentos utilizados', key: 'metodo2', level: 2 },
+    { n: '7.6', title: 'Condições do ensaio', key: 'metodo2', level: 2 });
   add({ key: 'metodo1', render: () => <Method1 /> });
   add({ key: 'metodo2', render: () => <Method2 /> });
-  toc.push({ n: '7', title: 'Folhas de ensaio e relatórios fotográficos', key: 'sec6', level: 1 });
+  toc.push({ n: '8', title: 'Folhas de ensaio e relatórios fotográficos', key: 'sec6', level: 1 });
   if (allGroups.length === 0) {
     add({ key: 'sec6', render: () => (
       <>
-        <H1 n="7">Folhas de ensaio e relatórios fotográficos</H1>
+        <H1 n="8">Folhas de ensaio e relatórios fotográficos</H1>
         <p className="text-[11px] text-slate-600">Nenhum subsistema foi avaliado ou teve medições registradas nesta inspeção.</p>
       </>
     ) });
   }
   perBuilding.forEach(({ b, groups }, bi) => {
-    const base = multi ? `7.${bi + 1}` : '7';
+    const base = multi ? `8.${bi + 1}` : '8';
     const bName = b?.name || `Edificação ${bi + 1}`;
     if (multi && b) {
       const key = `ed_${b.id}`;
@@ -396,9 +404,9 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
     });
     if (multi && b) pages[pages.length - 1] = { ...pages[pages.length - 1], alias: `__last_${b.id}` };
   });
-  toc.push({ n: '8', title: 'Não conformidades e recomendações', key: 'final', level: 1 },
-    { n: '9', title: 'Conclusão e parecer técnico', key: 'final', level: 1 },
-    { n: '10', title: 'Responsabilidade técnica e anexos', key: 'final', level: 1 });
+  toc.push({ n: '9', title: 'Não conformidades e recomendações', key: 'final', level: 1 },
+    { n: '10', title: 'Conclusão e parecer técnico', key: 'final', level: 1 },
+    { n: '11', title: 'Responsabilidade técnica e anexos', key: 'final', level: 1 });
   add({ key: 'final', render: () => <Final /> });
   const folhaOf = (key: string) => pages.findIndex(p => p.key === key || p.alias === key) + 1;
   const folhaTxt = (t: { key: string; until?: string }) => {
@@ -489,7 +497,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
 
   function Summary() {
     const action = verdict === 'reprovado' || verdict === 'parcial'
-      ? `Executar as ações corretivas das ${ncsAll.length} não conformidade(s) listadas na Seção 8, nos prazos indicados, e reinspecionar o SPDA após a correção. Próxima inspeção periódica até ${proxima} (ABNT NBR 5419-3:2026, 7.3.2 f).`
+      ? `Executar as ações corretivas das ${ncsAll.length} não conformidade(s) listadas na Seção 9, nos prazos indicados, e reinspecionar o SPDA após a correção. Próxima inspeção periódica até ${proxima} (ABNT NBR 5419-3:2026, 7.3.2 f).`
       : `Nenhuma ação corretiva. Manter o plano de manutenção preventiva e realizar a próxima inspeção periódica até ${proxima} (ABNT NBR 5419-3:2026, 7.3.2 f). Inspeções extraordinárias são necessárias após descarga atmosférica na estrutura, reformas ou alterações de uso.`;
     const intro = techText(v, 'resumo');
     const groupRows = GROUPS.filter(g => allGroups.some(d => d.group === g)).map(g => {
@@ -518,7 +526,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
           <tbody>
             {groupRows.map((r, i) => (
               <tr key={r.g}>
-                <td className={td}>{multi ? '' : `7.${i + 1} `}{GROUP_TITLE[r.g]}</td>
+                <td className={td}>{multi ? '' : `8.${i + 1} `}{GROUP_TITLE[r.g]}</td>
                 <td className={`${td} text-center`}>{r.n}</td><td className={`${td} text-center`}>{r.c}</td><td className={`${td} text-center ${r.nc ? 'text-red-700 font-bold' : ''}`}>{r.nc}</td><td className={`${td} text-center`}>{r.na}</td>
                 <td className={`${td} text-center`}>{r.tot ? `${r.ok}/${r.tot}` : '—'}</td><td className={`${td} font-mono text-right whitespace-nowrap`}>{r.range}</td>
                 <td className={td}><Chip tone={verdictTone(r.ver)}>{VERDICT_SHORT[r.ver]}</Chip></td>
@@ -577,7 +585,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
                 ))}
               </tbody>
             </table>
-            <Cap>A caracterização completa, a localização e a imagem aérea de cada edificação estão no início da respectiva parte da Seção 7.</Cap>
+            <Cap>A caracterização completa, a localização e a imagem aérea de cada edificação estão no início da respectiva parte da Seção 8.</Cap>
           </>
         ) : buildings[0] ? <Characterization b={buildings[0]} fig="Figura 3" /> : <p className="text-slate-500 text-[10px]">Nenhuma edificação cadastrada.</p>}
       </>
@@ -639,7 +647,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   function shownSubsystems(b: SpdaBuilding) {
     return describeSubsystems(v, b).filter(sd => (!isAterr || sd.key === 'aterramento') && (!sd.empty || allGroups.some(d => d.b?.id === b.id && d.group === sd.key)));
   }
-  /** Nº de fotos da descrição dos subsistemas de uma edificação (para numerar "Foto 5.x" de forma contínua entre as folhas). */
+  /** Nº de fotos da descrição dos subsistemas de uma edificação (para numerar "Foto 6.x" de forma contínua entre as folhas). */
   function subsystemPhotoCount(b: SpdaBuilding) {
     return shownSubsystems(b).reduce((acc, sd) => acc + sd.items.reduce((a, it) => a + it.photos.length, 0), 0);
   }
@@ -684,7 +692,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
       <>
         {intro && (
           <>
-            <H1 n="5">Descrição dos subsistemas evidenciados na inspeção</H1>
+            <H1 n="6">Descrição dos subsistemas evidenciados na inspeção</H1>
             <p className="text-[11px] leading-[1.5] text-slate-800 text-justify mb-1">
               Descrição dos sistemas de captação, descida, aterramento e equipotencialização encontrados em campo, conforme a seleção feita
               pelo inspetor durante a inspeção, com as características de cada tipo e o registro fotográfico do sistema existente.
@@ -693,9 +701,9 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
         )}
         {b && (
           <div className="spda-avoid">
-            {multi && <H2 n={`5.${bi + 1}`}>{b.name || `Edificação ${bi + 1}`}</H2>}
+            {multi && <H2 n={`6.${bi + 1}`}>{b.name || `Edificação ${bi + 1}`}</H2>}
             {shownSubsystems(b).map((sd, si) => {
-              const n = multi ? `5.${bi + 1}.${si + 1}` : `5.${si + 1}`;
+              const n = multi ? `6.${bi + 1}.${si + 1}` : `6.${si + 1}`;
               return (
                 <div key={sd.key} className="mt-2 spda-avoid">
                   <H2 n={n}>{sd.title}</H2>
@@ -720,7 +728,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
                                   <img src={p.url} alt={p.caption} className="max-w-full max-h-full object-contain" />
                                 </div>
                                 <figcaption className="mt-1.5 text-[10.5px] leading-snug text-slate-800">
-                                  <b className="text-slate-900">Foto 5.{photoN} —</b> {cleanCaption(p.caption) || it.name}
+                                  <b className="text-slate-900">Foto 6.{photoN} —</b> {cleanCaption(p.caption) || it.name}
                                 </figcaption>
                               </figure>
                             );
@@ -738,15 +746,85 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
     );
   }
 
+  /** Um bloco do guia de subsistemas (moldura com função, materiais e ensaios). Não é partido entre páginas. */
+  const GuideBlock = (e: SubsystemGuideEntry, i: number, gap: string) => (
+    <div key={e.key} className={`spda-avoid ${gap}`}>
+      <Block letter={String.fromCharCode(65 + i)} title={e.title}>
+        <p className="text-[11px] leading-[1.5] text-slate-800 text-justify">{e.funcao}</p>
+        <div className="grid grid-cols-2 gap-3 mt-2">
+          <div>
+            <p className="font-bold text-[10px] uppercase tracking-[0.06em] mb-1" style={{ color: NAVY }}>Principais materiais</p>
+            <ul className="list-disc pl-4 text-[10.5px] leading-[1.4] text-slate-800 space-y-0.5 text-justify">{e.materiais.map((x, k) => <li key={k}>{x}</li>)}</ul>
+          </div>
+          <div>
+            <p className="font-bold text-[10px] uppercase tracking-[0.06em] mb-1" style={{ color: NAVY }}>Inspeções e ensaios realizados</p>
+            <ul className="list-disc pl-4 text-[10.5px] leading-[1.4] text-slate-800 space-y-0.5 text-justify">{e.ensaios.map((x, k) => <li key={k}>{x}</li>)}</ul>
+          </div>
+        </div>
+      </Block>
+    </div>
+  );
+
+  /**
+   * Capítulo 5 — guia geral dos subsistemas do SPDA (função, materiais, inspeções e ensaios). Conteúdo fixo.
+   * No SPDA completo: captação, descida e aterramento, bem espaçados, ocupam esta folha; equipotencialização/DPS
+   * e a figura-resumo vão para a folha própria seguinte (SubsystemOverviewPage), para o rodapé ficar no pé da página.
+   * Os espaçamentos (mt-*) são calibrados para a largura do PDF (184 mm): os três primeiros blocos cabem na folha.
+   */
+  function SubsystemGuideChapter() {
+    const guide = subsystemGuide(isAterr);
+    if (isAterr) {
+      return (
+        <>
+          <H1 n="5">O sistema de aterramento e os ensaios realizados</H1>
+          <Para text="Este capítulo apresenta, de forma geral, o subsistema de aterramento do SPDA, seus principais materiais e as inspeções e ensaios realizados nele. A verificação detalhada, com os resultados desta inspeção, é apresentada nos capítulos seguintes." />
+          {guide.map((e, i) => GuideBlock(e, i, 'mt-2'))}
+          <Cap>Representação geral do subsistema de aterramento conforme a ABNT NBR 5419:2026. A configuração efetivamente encontrada nesta edificação é descrita no capítulo 6 e verificada nas folhas de ensaio (capítulo 8).</Cap>
+        </>
+      );
+    }
+    return (
+      <>
+        <H1 n="5">Os subsistemas do SPDA e os ensaios realizados</H1>
+        <Para text="O SPDA é composto pelos subsistemas de captação, descida e aterramento, interligados pela equipotencialização (ABNT NBR 5419-3:2026); abaixo, a função, os materiais e os ensaios de cada um — detalhados nos capítulos seguintes." />
+        {/* captação, descida e aterramento, bem espaçados, ocupam esta folha; o rodapé fica no pé da página */}
+        {guide.slice(0, 3).map((e, i) => GuideBlock(e, i, i === 0 ? 'mt-8' : 'mt-14'))}
+      </>
+    );
+  }
+
+  /**
+   * Capítulo 5 (continuação) — equipotencialização/DPS no topo e a figura-resumo centralizada no espaço restante,
+   * em folha própria (só SPDA completo). Sendo folha própria, o rodapé fica no pé da página, como nas demais.
+   */
+  function SubsystemOverviewPage() {
+    const guide = subsystemGuide(false);
+    return (
+      <div className="flex flex-1 flex-col">
+        {GuideBlock(guide[3], 3, '')}
+        {/* figura centralizada verticalmente no espaço entre a caixa de DPS e o rodapé */}
+        <div className="flex flex-1 items-center justify-center">
+          <figure className="spda-avoid w-full">
+            <h3 className="font-bold text-[13px] mb-3 text-center uppercase tracking-[0.06em]" style={{ color: NAVY }}>
+              Resumo dos subsistemas que compõem o SPDA
+            </h3>
+            <SpdaOverviewDiagram className="w-full h-auto" />
+            <Cap>Figura — Resumo esquemático dos subsistemas que compõem o SPDA: captação, descidas, equipotencialização e aterramento (representação ilustrativa, conforme a ABNT NBR 5419:2026). A configuração efetivamente encontrada nesta edificação é descrita no capítulo 6 e verificada nas folhas de ensaio (capítulo 8).</Cap>
+          </figure>
+        </div>
+      </div>
+    );
+  }
+
   function Method1() {
     const step: 5 | 10 = v.grounding.some(g => g.probeStepPct === 5) ? 5 : 10;
     const extra = techText(v, 'metodoContinuidadeAterramento');
     return (
       <>
-        <H1 n="6">Metodologia</H1>
-        <H2 n="6.1">Inspeção visual</H2>
+        <H1 n="7">Metodologia</H1>
+        <H2 n="7.1">Inspeção visual</H2>
         <Para text={techText(v, 'metodoInspecao')} />
-        <H2 n="6.2">Continuidade elétrica — descidas e eletrodo de aterramento</H2>
+        <H2 n="7.2">Continuidade elétrica — descidas e eletrodo de aterramento</H2>
         <Para text={techText(v, 'metodoContinuidade')} />
         {extra && <div className="mt-1.5"><Para text={extra} /></div>}
         <figure className="spda-avoid mt-2">
@@ -756,7 +834,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
           </div>
           <Cap><b>Figura 1</b> — Ensaio de continuidade a 4 fios (ABNT NBR 5419-3:2026, Anexo F): (a) descidas, medidas a partir do terminal superior do conector de ensaio; (b) malha de aterramento, medida a partir do terminal inferior, entre caixas de inspeção adjacentes. R = V/I ≤ 200 mΩ. Esquema ilustrativo.</Cap>
         </figure>
-        <H2 n="6.3">Resistência de aterramento — queda de potencial</H2>
+        <H2 n="7.3">Resistência de aterramento — queda de potencial</H2>
         <Para text={techText(v, 'metodoAterramento')} />
         <figure className="spda-avoid mt-2">
           <div className="border border-slate-300 rounded p-1 bg-white max-w-[118mm] mx-auto"><FallOfPotentialDiagram step={step} /></div>
@@ -769,7 +847,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
   function Method2() {
     return (
       <>
-        <H2 n="6.4">Critérios de aceitação</H2>
+        <H2 n="7.4">Critérios de aceitação</H2>
         <table className="w-full border-collapse">
           <thead><tr><th className={th}>Grandeza</th><th className={th}>Critério</th><th className={th}>Referência</th></tr></thead>
           <tbody>
@@ -780,7 +858,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
             <tr><td className={td}>Itens de inspeção visual</td><td className={td}>Atendimento ao requisito citado em cada item</td><td className={td}>NBR 5419-3:2026, Seção 7</td></tr>
           </tbody>
         </table>
-        <H2 n="6.5">Instrumentos utilizados</H2>
+        <H2 n="7.5">Instrumentos utilizados</H2>
         <table className="w-full border-collapse">
           <thead><tr><th className={th}>Uso</th><th className={th}>Instrumento</th><th className={th}>Modelo / nº de série</th><th className={th}>Certificado de calibração</th><th className={th}>Validade</th></tr></thead>
           <tbody>
@@ -796,7 +874,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
           </tbody>
         </table>
         <Cap>Certificados de calibração no Anexo B.</Cap>
-        <H2 n="6.6">Condições do ensaio</H2>
+        <H2 n="7.6">Condições do ensaio</H2>
         <table className="w-full border-collapse">
           <thead><tr><th className={th}>Data / horário</th><th className={th}>Condição do tempo</th><th className={th}>Condição do solo</th><th className={th}>Temperatura</th><th className={th}>Equipe</th></tr></thead>
           <tbody><tr>
@@ -1021,7 +1099,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
     };
     return (
       <>
-        <H1 n="8" right={`${ncsAll.length} não conformidade(s)`}>Não conformidades e recomendações</H1>
+        <H1 n="9" right={`${ncsAll.length} não conformidade(s)`}>Não conformidades e recomendações</H1>
         <table className="w-full border-collapse">
           <thead><tr><th className={`${th} w-14`}>Item</th><th className={th}>Não conformidade</th><th className={th}>Ação recomendada</th><th className={`${th} w-16`}>Prioridade</th><th className={`${th} w-16`}>Prazo</th></tr></thead>
           <tbody>
@@ -1060,11 +1138,11 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
         <p className="font-bold text-[12px] text-slate-900 mt-4 mb-1.5">Recomendações gerais</p>
         <Para text={techText(v, 'recomendacoes')} />
 
-        <H1 n="9">Conclusão e parecer técnico</H1>
+        <H1 n="10">Conclusão e parecer técnico</H1>
         <VerdictPanel verdict={verdict} label={`${v.stampTerm?.trim() || (isAterr ? 'ATERRAMENTO' : 'SPDA')} ${VERDICT_SHORT[verdict]}`}><Para text={techText(v, 'conclusao')} /></VerdictPanel>
         <Cap>Os resultados referem-se exclusivamente às condições observadas na data da inspeção. Partes ocultas ou inacessíveis (eletrodos enterrados, armaduras) foram avaliadas indiretamente pelos ensaios de continuidade.</Cap>
 
-        <H1 n="10">Responsabilidade técnica e anexos</H1>
+        <H1 n="11">Responsabilidade técnica e anexos</H1>
         <div className="grid grid-cols-2 gap-3">
           <table className="w-full border-collapse self-start">
             <tbody>
@@ -1161,7 +1239,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
         <tfoot><tr><td className="p-0"><div className="rt-bottom-spacer" aria-hidden="true" /></td></tr></tfoot>
         <tbody><tr><td className="p-0">
           {pages.map((p, i) => (
-            <Sheet key={p.key} ctx={ctx} folha={i + 1} subtitle={p.subtitle} first={i === 0}>
+            <Sheet key={p.key} ctx={ctx} folha={i + 1} subtitle={p.subtitle} first={i === 0} fill={p.fill}>
               {p.render(i + 1)}
             </Sheet>
           ))}

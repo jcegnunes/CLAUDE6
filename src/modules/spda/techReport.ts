@@ -51,12 +51,12 @@ const GROUP_NAME: Record<ContinuityGroup, string> = {
 /** Texto padrão ao lado do resultado na folha de ensaio do subsistema. */
 export function defaultSubsystemResultText(group: ContinuityGroup, r: ShownResult, ncs: number): string {
   if (r === 'aprovado') return `${GROUP_NAME[group]} aprovado: atende à ABNT NBR 5419:2026 nos itens verificados.`;
-  if (r === 'reprovado') return `${GROUP_NAME[group]} reprovado${ncs ? `: ${ncs} não conformidade(s)` : ''} — ver Seção 8.`;
-  if (r === 'parcial') return `${GROUP_NAME[group]} atende parcialmente à ABNT NBR 5419:2026${ncs ? `; ${ncs} não conformidade(s) a corrigir` : ''} — ver Seção 8.`;
+  if (r === 'reprovado') return `${GROUP_NAME[group]} reprovado${ncs ? `: ${ncs} não conformidade(s)` : ''} — ver Seção 9.`;
+  if (r === 'parcial') return `${GROUP_NAME[group]} atende parcialmente à ABNT NBR 5419:2026${ncs ? `; ${ncs} não conformidade(s) a corrigir` : ''} — ver Seção 9.`;
   return 'Sem itens avaliados.';
 }
 
-/** Texto de um subsistema (editado ou padrão). kind: desc = capítulo 5; res = resultado na folha de ensaio. */
+/** Texto de um subsistema (editado ou padrão). kind: desc = capítulo 6; res = resultado na folha de ensaio. */
 export function subsystemText(v: SpdaInspection, kind: 'desc' | 'res', buildingId: string | undefined, group: ContinuityGroup, fallback: string): string {
   return v.techReport?.subsystemTexts?.[`${kind}_${subsystemKey(buildingId, group)}`]?.trim() || fallback;
 }
@@ -64,12 +64,12 @@ export function subsystemText(v: SpdaInspection, kind: 'desc' | 'res', buildingI
 export const TECH_TEXT_LABEL: Record<TechTextKey, string> = {
   resumo: '1. Resumo executivo — texto do parecer',
   introducao: '2. Objetivo e escopo',
-  metodoInspecao: '6.1 Metodologia — inspeção visual',
-  metodoContinuidade: '6.2 Metodologia — continuidade elétrica (descidas e eletrodo de aterramento)',
-  metodoContinuidadeAterramento: '6.2 Complemento (opcional) — continuidade do eletrodo de aterramento',
-  metodoAterramento: '6.3 Metodologia — resistência de aterramento (queda de potencial)',
-  recomendacoes: '8. Recomendações gerais',
-  conclusao: '9. Conclusão e parecer técnico',
+  metodoInspecao: '7.1 Metodologia — inspeção visual',
+  metodoContinuidade: '7.2 Metodologia — continuidade elétrica (descidas e eletrodo de aterramento)',
+  metodoContinuidadeAterramento: '7.2 Complemento (opcional) — continuidade do eletrodo de aterramento',
+  metodoAterramento: '7.3 Metodologia — resistência de aterramento (queda de potencial)',
+  recomendacoes: '9. Recomendações gerais',
+  conclusao: '10. Conclusão e parecer técnico',
   laudoConclusao: 'Texto do parecer do laudo (seção 9 — Conclusão)'
 };
 
@@ -89,8 +89,8 @@ export function defaultResumo(v: SpdaInspection): string {
   if (isAterr(v)) {
     return `O ${sys} ${bs.length > 1 ? `das edificações ${listPt(bs.map(b => b.name))}` : `do ${bs[0]?.name || 'edifício'}`} foi inspecionado e ensaiado em ${formatDateBR(v.inspectionDate)}. `
       + (r === 'aprovado' ? 'O sistema de aterramento avaliado atende aos requisitos verificados; foi aprovado. '
-        : r === 'reprovado' ? `O sistema de aterramento foi reprovado${ncs ? `, com ${ncs} não conformidade(s) detalhada(s) nas folhas de ensaio e na Seção 8` : ''}. `
-          : r === 'parcial' ? `O sistema de aterramento atende parcialmente aos requisitos verificados${ncs ? `; ${ncs} não conformidade(s) detalhada(s) nas folhas de ensaio e na Seção 8 devem ser corrigidas` : ''}. `
+        : r === 'reprovado' ? `O sistema de aterramento foi reprovado${ncs ? `, com ${ncs} não conformidade(s) detalhada(s) nas folhas de ensaio e na Seção 9` : ''}. `
+          : r === 'parcial' ? `O sistema de aterramento atende parcialmente aos requisitos verificados${ncs ? `; ${ncs} não conformidade(s) detalhada(s) nas folhas de ensaio e na Seção 9 devem ser corrigidas` : ''}. `
             : 'Nenhum item foi inspecionado ou ensaiado. ')
       + `Próxima inspeção periódica: ${proxima}.`;
   }
@@ -98,8 +98,8 @@ export function defaultResumo(v: SpdaInspection): string {
   const kinds = [...new Set(bs.map(b => spdaKindText(b).toLowerCase()))].join(' / ');
   return `O SPDA ${kinds} ${bs.length > 1 ? `das edificações ${listPt(bs.map(b => b.name))}` : `do ${bs[0]?.name || 'edifício'}`}${levels ? `, ${levels.replace(/^Nível/, 'Nível de Proteção')}` : ''}, foi inspecionado e ensaiado em ${formatDateBR(v.inspectionDate)}. `
     + (r === 'aprovado' ? 'Os subsistemas avaliados atendem à ABNT NBR 5419:2026; o SPDA foi aprovado. '
-      : r === 'reprovado' ? `O SPDA foi reprovado${ncs ? `, com ${ncs} não conformidade(s) detalhada(s) nas folhas de ensaio e na Seção 8` : ''}. `
-        : r === 'parcial' ? `O SPDA atende parcialmente à ABNT NBR 5419:2026${ncs ? `; ${ncs} não conformidade(s) detalhada(s) nas folhas de ensaio e na Seção 8 devem ser corrigidas` : ''}. `
+      : r === 'reprovado' ? `O SPDA foi reprovado${ncs ? `, com ${ncs} não conformidade(s) detalhada(s) nas folhas de ensaio e na Seção 9` : ''}. `
+        : r === 'parcial' ? `O SPDA atende parcialmente à ABNT NBR 5419:2026${ncs ? `; ${ncs} não conformidade(s) detalhada(s) nas folhas de ensaio e na Seção 9 devem ser corrigidas` : ''}. `
           : 'Nenhum item foi inspecionado ou ensaiado. ')
     + `Próxima inspeção periódica: ${proxima}.`;
 }
@@ -181,10 +181,10 @@ export function defaultConclusao(v: SpdaInspection): string {
       return `Com base na inspeção visual e nos ensaios realizados, o sistema de aterramento encontra-se conforme aos requisitos verificados e foi aprovado${ncs ? '' : ', não tendo sido identificadas não conformidades'}. Próxima inspeção periódica até ${proxima}.`;
     }
     if (verdict === 'parcial') {
-      return `Com base na inspeção visual e nos ensaios realizados, o sistema de aterramento atende parcialmente aos requisitos verificados${ncs ? `, com ${ncs} não conformidade(s) descrita(s) na Seção 8` : ''}. As correções recomendadas devem ser executadas. Próxima inspeção periódica: até ${proxima}.`;
+      return `Com base na inspeção visual e nos ensaios realizados, o sistema de aterramento atende parcialmente aos requisitos verificados${ncs ? `, com ${ncs} não conformidade(s) descrita(s) na Seção 9` : ''}. As correções recomendadas devem ser executadas. Próxima inspeção periódica: até ${proxima}.`;
     }
     if (verdict === 'nao_conforme') {
-      return `Com base na inspeção visual e nos ensaios realizados, o sistema de aterramento encontra-se não conforme aos requisitos verificados e foi reprovado${ncs ? `, com ${ncs} não conformidade(s) descrita(s) na Seção 8` : ''}. As correções recomendadas devem ser executadas e o sistema reinspecionado após a sua conclusão. Próxima inspeção periódica: até ${proxima}.`;
+      return `Com base na inspeção visual e nos ensaios realizados, o sistema de aterramento encontra-se não conforme aos requisitos verificados e foi reprovado${ncs ? `, com ${ncs} não conformidade(s) descrita(s) na Seção 9` : ''}. As correções recomendadas devem ser executadas e o sistema reinspecionado após a sua conclusão. Próxima inspeção periódica: até ${proxima}.`;
     }
     return `Nenhum item foi inspecionado ou ensaiado; não é possível emitir parecer sobre a conformidade do sistema de aterramento.`;
   }
@@ -192,10 +192,10 @@ export function defaultConclusao(v: SpdaInspection): string {
     return `Com base nos itens inspecionados e nos ensaios realizados, o SPDA encontra-se conforme à ABNT NBR 5419:2026 e foi aprovado${ncs ? '' : ', não tendo sido identificadas não conformidades'}. Próxima inspeção periódica até ${proxima}.`;
   }
   if (verdict === 'parcial') {
-    return `Com base nos itens inspecionados e nos ensaios realizados, o SPDA atende parcialmente à ABNT NBR 5419:2026${ncs ? `, com ${ncs} não conformidade(s) descrita(s) na Seção 8` : ''}. As correções recomendadas devem ser executadas para o pleno atendimento à norma. Próxima inspeção periódica: até ${proxima}.`;
+    return `Com base nos itens inspecionados e nos ensaios realizados, o SPDA atende parcialmente à ABNT NBR 5419:2026${ncs ? `, com ${ncs} não conformidade(s) descrita(s) na Seção 9` : ''}. As correções recomendadas devem ser executadas para o pleno atendimento à norma. Próxima inspeção periódica: até ${proxima}.`;
   }
   if (verdict === 'nao_conforme') {
-    return `Com base nos itens inspecionados e nos ensaios realizados, o SPDA encontra-se não conforme à ABNT NBR 5419:2026 e foi reprovado${ncs ? `, com ${ncs} não conformidade(s) descrita(s) na Seção 8` : ''}. As correções recomendadas devem ser executadas e o sistema reinspecionado após a sua conclusão. Próxima inspeção periódica: até ${proxima}.`;
+    return `Com base nos itens inspecionados e nos ensaios realizados, o SPDA encontra-se não conforme à ABNT NBR 5419:2026 e foi reprovado${ncs ? `, com ${ncs} não conformidade(s) descrita(s) na Seção 9` : ''}. As correções recomendadas devem ser executadas e o sistema reinspecionado após a sua conclusão. Próxima inspeção periódica: até ${proxima}.`;
   }
   return `Nenhum item foi inspecionado ou ensaiado; não é possível emitir parecer sobre a conformidade do SPDA à ABNT NBR 5419:2026.`;
 }
@@ -250,10 +250,11 @@ export const TECH_SECTIONS: Array<{ n: string; title: string; sub?: string[] }> 
   { n: '2', title: 'Objetivo e escopo' },
   { n: '3', title: 'Referências normativas' },
   { n: '4', title: 'Caracterização da edificação' },
-  { n: '5', title: 'Descrição dos subsistemas evidenciados na inspeção' },
-  { n: '6', title: 'Metodologia', sub: ['6.1 Inspeção visual', '6.2 Continuidade elétrica — descidas e eletrodo de aterramento', '6.3 Resistência de aterramento — queda de potencial', '6.4 Critérios de aceitação', '6.5 Instrumentos utilizados', '6.6 Condições do ensaio'] },
-  { n: '7', title: 'Folhas de ensaio e relatórios fotográficos', sub: ['Por subsistema (e por edificação): folha de ensaio com inspeção visual, medições, croqui, NC e resultado; relatório fotográfico'] },
-  { n: '8', title: 'Não conformidades e recomendações' },
-  { n: '9', title: 'Conclusão e parecer técnico' },
-  { n: '10', title: 'Responsabilidade técnica e anexos' }
+  { n: '5', title: 'Os subsistemas do SPDA e os ensaios realizados' },
+  { n: '6', title: 'Descrição dos subsistemas evidenciados na inspeção' },
+  { n: '7', title: 'Metodologia', sub: ['7.1 Inspeção visual', '7.2 Continuidade elétrica — descidas e eletrodo de aterramento', '7.3 Resistência de aterramento — queda de potencial', '7.4 Critérios de aceitação', '7.5 Instrumentos utilizados', '7.6 Condições do ensaio'] },
+  { n: '8', title: 'Folhas de ensaio e relatórios fotográficos', sub: ['Por subsistema (e por edificação): folha de ensaio com inspeção visual, medições, croqui, NC e resultado; relatório fotográfico'] },
+  { n: '9', title: 'Não conformidades e recomendações' },
+  { n: '10', title: 'Conclusão e parecer técnico' },
+  { n: '11', title: 'Responsabilidade técnica e anexos' }
 ];

@@ -29,12 +29,13 @@ function sectionStatus(v: SpdaInspection): Record<string, { ok: boolean; note: s
     '2': { ok: true, note: v.techReport?.introducao?.trim() ? 'texto editado' : 'texto padrão' },
     '3': { ok: true, note: 'NBR 5419-1 a 4, NBR 15749, NBR IEC 61643-11, NR-10' },
     '4': { ok: bs.length > 0, note: `${bs.length} edificação(ões) · ${located} com localização` },
-    '5': { ok: sel > 0, note: `sistemas selecionados em ${sel} de ${bs.length} edificação(ões)` },
-    '6': { ok: v.instruments.length > 0, note: `${v.instruments.length} instrumento(s) · condições do ensaio` },
-    '7': { ok: v.checklist.length > 0 || v.continuity.length > 0, note: `checklist ${v.checklist.length} · continuidade ${v.continuity.length} · aterramento ${v.grounding.length} · ${nPhotos} foto(s)` },
-    '8': { ok: true, note: `${ncs} NC` },
-    '9': { ok: true, note: `${chosen ? `${chosen} resultado(s) escolhido(s)` : 'resultados automáticos'} · ${v.techReport?.conclusao?.trim() ? 'texto editado' : 'texto padrão'}` },
-    '10': { ok: true, note: 'ART, anexos e assinaturas' }
+    '5': { ok: true, note: 'guia dos subsistemas, materiais e ensaios (texto fixo)' },
+    '6': { ok: sel > 0, note: `sistemas selecionados em ${sel} de ${bs.length} edificação(ões)` },
+    '7': { ok: v.instruments.length > 0, note: `${v.instruments.length} instrumento(s) · condições do ensaio` },
+    '8': { ok: v.checklist.length > 0 || v.continuity.length > 0, note: `checklist ${v.checklist.length} · continuidade ${v.continuity.length} · aterramento ${v.grounding.length} · ${nPhotos} foto(s)` },
+    '9': { ok: true, note: `${ncs} NC` },
+    '10': { ok: true, note: `${chosen ? `${chosen} resultado(s) escolhido(s)` : 'resultados automáticos'} · ${v.techReport?.conclusao?.trim() ? 'texto editado' : 'texto padrão'}` },
+    '11': { ok: true, note: 'ART, anexos e assinaturas' }
   };
 }
 

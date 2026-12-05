@@ -42,7 +42,7 @@ describe('Relatório técnico', () => {
   it('sumário com as seções do relatório', () => {
     expect(TECH_SECTIONS.map(s => s.title)).toEqual([
       'Resumo executivo', 'Objetivo e escopo', 'Referências normativas', 'Caracterização da edificação',
-      'Descrição dos subsistemas evidenciados na inspeção', 'Metodologia',
+      'Os subsistemas do SPDA e os ensaios realizados', 'Descrição dos subsistemas evidenciados na inspeção', 'Metodologia',
       'Folhas de ensaio e relatórios fotográficos', 'Não conformidades e recomendações', 'Conclusão e parecer técnico', 'Responsabilidade técnica e anexos'
     ]);
   });

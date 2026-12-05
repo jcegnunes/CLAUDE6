@@ -65,6 +65,23 @@ const HastesLinha = () => {
   );
 };
 
+/** Uma única haste cravada, ligada à descida. */
+const HasteUnica = () => {
+  const x = 100;
+  const y = 72;
+  return (
+    <Scene>
+      {/* ligação da descida à haste */}
+      <path d={`M100,62 L${x},${y}`} stroke={CU} strokeWidth="1.6" />
+      <Rod x={x} y={y} len={22} />
+      {/* comprimento da haste */}
+      <path d={`M${x + 10},${y} L${x + 10},${y + 22} M${x + 7},${y} L${x + 13},${y} M${x + 7},${y + 22} L${x + 13},${y + 22}`} stroke="#334155" strokeWidth="0.7" />
+      <text x={x + 20} y={y + 14} fontSize="6" textAnchor="middle" fill="#334155" fontWeight="bold">compr.</text>
+      <text x="80" y="108" fontSize="7" textAnchor="middle" fill="#334155" fontWeight="bold">uma única haste</text>
+    </Scene>
+  );
+};
+
 /** Malha estrutural: ferragem das sapatas/blocos e vigas baldrame interligada. */
 const Estrutural = () => (
   <Scene>
@@ -80,7 +97,15 @@ const Estrutural = () => (
   </Scene>
 );
 
-const ART: Record<GroundingSystemType, React.FC> = { anel_cobre: AnelCobre, anel_sem_hastes: AnelSemHastes, hastes_linha: HastesLinha, estrutural: Estrutural };
+/** Outro tipo de aterramento, descrito pelo inspetor. */
+const Outro = () => (
+  <Scene>
+    <text x="80" y="88" fontSize="22" textAnchor="middle" fill="#64748b" fontWeight="bold">?</text>
+    <text x="80" y="104" fontSize="7" textAnchor="middle" fill="#334155" fontWeight="bold">outro aterramento</text>
+  </Scene>
+);
+
+const ART: Record<GroundingSystemType, React.FC> = { anel_cobre: AnelCobre, anel_sem_hastes: AnelSemHastes, hastes_linha: HastesLinha, haste_unica: HasteUnica, estrutural: Estrutural, outro: Outro };
 
 export const GroundingSystemArt: React.FC<{ type: GroundingSystemType; label: string; className?: string }> = ({ type, label, className = 'w-full h-auto' }) => {
   const Art = ART[type];

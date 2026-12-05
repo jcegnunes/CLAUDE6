@@ -80,7 +80,17 @@ const PilarMetalico = () => (
   </>
 );
 
-const ART: Record<DownConductorType, React.FC> = { externa: Externa, pilar_estrutural: PilarEstrutural, pilar_metalico: PilarMetalico };
+/** Outro tipo de descida, descrito pelo inspetor. */
+const Outro = () => (
+  <>
+    <Ground />
+    <rect x="30" y="20" width="100" height="76" fill="#e2e8f0" stroke={EDGE} />
+    <Windows x0={46} cols={4} />
+    <text x="80" y="62" fontSize="22" textAnchor="middle" fill="#64748b" fontWeight="bold">?</text>
+  </>
+);
+
+const ART: Record<DownConductorType, React.FC> = { externa: Externa, pilar_estrutural: PilarEstrutural, pilar_metalico: PilarMetalico, outro: Outro };
 
 export const DownConductorArt: React.FC<{ type: DownConductorType; label: string; className?: string }> = ({ type, label, className = 'w-full h-auto' }) => {
   const Art = ART[type];

@@ -717,14 +717,16 @@ export function airTerminationText(b: Pick<SpdaBuilding, 'airTermination'>): str
 export const DOWN_CONDUCTOR_LABEL: Record<DownConductorType, { label: string; hint: string }> = {
   externa: { label: 'Descida externa', hint: 'Condutor aparente na fachada, em cobre ou alumínio, fixado até a caixa de inspeção' },
   pilar_estrutural: { label: 'Descida interna ao pilar estrutural', hint: 'Armaduras de aço do pilar de concreto como descida natural (5.4.5)' },
-  pilar_metalico: { label: 'Descida natural em pilar de ferro', hint: 'Pilar/estrutura metálica contínua usada como descida natural' }
+  pilar_metalico: { label: 'Descida natural em pilar de ferro', hint: 'Pilar/estrutura metálica contínua usada como descida natural' },
+  outro: { label: 'Outro', hint: 'Descreva a descida existente' }
 };
-export const DOWN_CONDUCTOR_ORDER: DownConductorType[] = ['externa', 'pilar_estrutural', 'pilar_metalico'];
+export const DOWN_CONDUCTOR_ORDER: DownConductorType[] = ['externa', 'pilar_estrutural', 'pilar_metalico', 'outro'];
 
-/** Nome de um tipo de descida (com o material da descida externa). */
+/** Nome de um tipo de descida (com o material da descida externa / descrição de "outro"). */
 export function downConductorName(b: Pick<SpdaBuilding, 'downConductor'>, t: DownConductorType): string {
   const m = b.downConductor?.material;
   if (t === 'externa') return `Descida externa${m === 'cobre' ? ' em cobre' : m === 'aluminio' ? ' em alumínio' : ''}`;
+  if (t === 'outro') return b.downConductor?.otherText?.trim() || 'Outro';
   return DOWN_CONDUCTOR_LABEL[t].label;
 }
 
@@ -739,9 +741,11 @@ export const GROUNDING_SYSTEM_LABEL: Record<GroundingSystemType, { label: string
   anel_cobre: { label: 'Anel de aterramento em cobre com hastes', hint: 'Condutor de cobre nu enterrado em anel, afastado da edificação, com hastes de aterramento (arranjo B, 5.5.2.2)' },
   anel_sem_hastes: { label: 'Anel de aterramento em cobre', hint: 'Só o condutor de cobre nu enterrado em anel, afastado da edificação, sem hastes (arranjo B, 5.5.2.2)' },
   hastes_linha: { label: 'Hastes de aterramento em linha', hint: 'Hastes cravadas em linha reta, interligadas por condutor, sem fechar o anel (arranjo A, 5.5.2.1)' },
-  estrutural: { label: 'Malha de aterramento estrutural', hint: 'Na própria ferragem das fundações da edificação (eletrodo natural, 5.5.3)' }
+  haste_unica: { label: 'Haste de aterramento única', hint: 'Uma única haste cravada, ligada à descida (arranjo A, 5.5.2.1)' },
+  estrutural: { label: 'Malha de aterramento estrutural', hint: 'Na própria ferragem das fundações da edificação (eletrodo natural, 5.5.3)' },
+  outro: { label: 'Outro', hint: 'Descreva o aterramento existente' }
 };
-export const GROUNDING_SYSTEM_ORDER: GroundingSystemType[] = ['anel_cobre', 'anel_sem_hastes', 'hastes_linha', 'estrutural'];
+export const GROUNDING_SYSTEM_ORDER: GroundingSystemType[] = ['anel_cobre', 'anel_sem_hastes', 'hastes_linha', 'haste_unica', 'estrutural', 'outro'];
 
 const fmtM = (x?: number | null) => (x != null && Number.isFinite(x) ? `${String(x).replace('.', ',')} m` : '');
 
@@ -753,6 +757,8 @@ export function groundingSystemName(b: Pick<SpdaBuilding, 'groundingSystem'>, t:
     return `${GROUNDING_SYSTEM_LABEL[t].label} (${extra})`;
   }
   if (t === 'hastes_linha') return 'Hastes de aterramento em linha (sem anel)';
+  if (t === 'haste_unica') return 'Haste de aterramento única';
+  if (t === 'outro') return b.groundingSystem?.otherText?.trim() || 'Outro';
   return 'Malha de aterramento estrutural (ferragem da edificação)';
 }
 

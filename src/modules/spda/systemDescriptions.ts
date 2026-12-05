@@ -66,7 +66,8 @@ function descida(b: SpdaBuilding): SubsystemDescription {
   const TEXT: Record<string, string> = {
     externa: `Descidas externas não naturais, em condutor ${mat || 'metálico'} aparente fixado na fachada, como extensão direta da captação até o conector de ensaio e a caixa de inspeção próxima ao solo (NBR 5419-3:2026, 5.4 e 5.4.6). Seção mínima conforme a Tabela 7${mat === 'cobre' ? ' (cobre: 35 mm²)' : mat === 'alumínio' ? ' (alumínio: 70 mm²)' : ''}; fixação a cada 1,0 m na horizontal e 1,5 m na vertical (5.6.2.2); espaçamento médio entre descidas de até ${spacing} para o nível ${np} (Tabela 5).`,
     pilar_estrutural: 'Descidas naturais pelas armaduras de aço dos pilares de concreto armado (NBR 5419-3:2026, 5.4.5), interligadas à captação no topo e ao aterramento nas fundações. A continuidade elétrica das armaduras deve ser comprovada por ensaio (Anexo F), e as ligações externas são feitas por pontos de conexão (terminais) embutidos no pilar.',
-    pilar_metalico: 'Descidas naturais pelos pilares da estrutura metálica (ferro/aço), eletricamente contínuos da cobertura até a fundação (NBR 5419-3:2026, 5.4.5), com as ligações à captação e ao aterramento por conexões aparafusadas ou soldadas e continuidade verificada por ensaio.'
+    pilar_metalico: 'Descidas naturais pelos pilares da estrutura metálica (ferro/aço), eletricamente contínuos da cobertura até a fundação (NBR 5419-3:2026, 5.4.5), com as ligações à captação e ao aterramento por conexões aparafusadas ou soldadas e continuidade verificada por ensaio.',
+    outro: 'Sistema de descida descrito pelo inspetor (ver registro fotográfico).'
   };
   const count = typeof b.downConductorsCount === 'number' ? ` A edificação possui ${b.downConductorsCount} descida(s).` : '';
   return {
@@ -75,7 +76,7 @@ function descida(b: SpdaBuilding): SubsystemDescription {
       sel.length ? `Foram evidenciados na inspeção ${sel.length} tipo(s) de descida: ${sel.map(t => downConductorName(b, t)).join('; ')}.${count}` : `O tipo de descida não foi informado na inspeção.${count}`,
       d?.notes?.trim() ? `Observações do inspetor: ${d.notes.trim()}.`.replace(/\.\.$/, '.') : ''
     ].filter(Boolean).join(' '),
-    items: sel.map(t => ({ type: t, name: t === 'externa' ? downConductorName(b, t) : DOWN_CONDUCTOR_LABEL[t].label, text: TEXT[t], photos: d?.photos?.[t] || [] }))
+    items: sel.map(t => ({ type: t, name: t === 'externa' || t === 'outro' ? downConductorName(b, t) : DOWN_CONDUCTOR_LABEL[t].label, text: TEXT[t], photos: d?.photos?.[t] || [] }))
   };
 }
 
@@ -87,7 +88,9 @@ function aterramento(b: SpdaBuilding): SubsystemDescription {
     anel_cobre: `Eletrodo de aterramento em anel (arranjo B — NBR 5419-3:2026, 5.5.2.2): condutor de cobre nu ${pos}, contornando a edificação e complementado por hastes de aterramento cravadas ao longo do anel, em geral junto às caixas de inspeção das descidas. A norma recomenda profundidade mínima de 0,5 m e afastamento de cerca de 1 m das paredes (5.5.3).`,
     anel_sem_hastes: `Eletrodo de aterramento em anel (arranjo B — NBR 5419-3:2026, 5.5.2.2): condutor de cobre nu ${pos}, contornando a edificação, sem hastes complementares. A norma recomenda profundidade mínima de 0,5 m e afastamento de cerca de 1 m das paredes (5.5.3).`,
     hastes_linha: 'Eletrodos de aterramento formados por hastes cravadas em linha reta e interligadas por condutor, sem formar anel fechado em torno da edificação (arranjo A — NBR 5419-3:2026, 5.5.2.1). Cada descida deve estar ligada a pelo menos um eletrodo, com o comprimento mínimo da Figura 3 da norma para o nível de proteção.',
-    estrutural: 'Aterramento natural pelas armaduras de aço das fundações (sapatas, blocos, estacas e vigas baldrame) interligadas, formando a malha estrutural da própria edificação (NBR 5419-3:2026, 5.5.3 e 5.5.4). A continuidade das armaduras deve ser comprovada por ensaio, e as ligações das descidas e da BEP são feitas por terminais embutidos.'
+    haste_unica: 'Eletrodo de aterramento constituído por uma única haste cravada, ligada à descida (arranjo A — NBR 5419-3:2026, 5.5.2.1). A haste deve atender ao comprimento mínimo da Figura 3 da norma para o nível de proteção; para o valor de resistência de aterramento desejado, pode ser necessário complementar com mais eletrodos.',
+    estrutural: 'Aterramento natural pelas armaduras de aço das fundações (sapatas, blocos, estacas e vigas baldrame) interligadas, formando a malha estrutural da própria edificação (NBR 5419-3:2026, 5.5.3 e 5.5.4). A continuidade das armaduras deve ser comprovada por ensaio, e as ligações das descidas e da BEP são feitas por terminais embutidos.',
+    outro: 'Sistema de aterramento descrito pelo inspetor (ver registro fotográfico).'
   };
   return {
     key: 'aterramento', title: 'Subsistema de aterramento', empty: sel.length === 0,
@@ -95,7 +98,7 @@ function aterramento(b: SpdaBuilding): SubsystemDescription {
       sel.length ? `Foram evidenciados na inspeção ${sel.length} tipo(s) de aterramento: ${sel.map(t => groundingSystemName(b, t)).join('; ')}.` : 'O tipo de aterramento não foi informado na inspeção.',
       g?.notes?.trim() ? `Observações do inspetor: ${g.notes.trim()}.`.replace(/\.\.$/, '.') : ''
     ].filter(Boolean).join(' '),
-    items: sel.map(t => ({ type: t, name: GROUNDING_SYSTEM_LABEL[t].label, text: TEXT[t], photos: g?.photos?.[t] || [] }))
+    items: sel.map(t => ({ type: t, name: t === 'outro' ? groundingSystemName(b, t) : GROUNDING_SYSTEM_LABEL[t].label, text: TEXT[t], photos: g?.photos?.[t] || [] }))
   };
 }
 

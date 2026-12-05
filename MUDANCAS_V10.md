@@ -516,6 +516,72 @@ Banco — `supabase/modules/acessos.sql` (executar uma vez no SQL Editor, depois
 - A "Data de Validade da Calibração" deixou de ser obrigatória e não tem limite de data: aceita qualquer período
   (inclusive em branco). Os demais campos marcados com * continuam obrigatórios.
 
+## 10.0.94 (APK SPDA versionCode 79) — opção "Outro" em cada subsistema (descrição livre + foto/croqui)
+- Em **Descida** e **Aterramento** foi incluída a opção **"Outro"**, igual à que já existia em **Captação**:
+  ao marcar, aparece um **campo de descrição livre** para o tipo existente e o **registro fotográfico/croqui**
+  (inserir imagem do subsistema existente), por tipo selecionado.
+- Assim, os três subsistemas de tipo selecionável (captação, descida, aterramento) têm a opção "Outro" com
+  descrição aberta + foto; a descrição e as fotos saem no laudo e no relatório técnico.
+- A opção "Outro" tem ilustração própria (SVG com "?") nos cards e no relatório.
+- Observação: **equipotencialização/DPS** não tem seleção de tipo (é levantado pelos ensaios de continuidade),
+  por isso não recebeu o card "Outro".
+
+## 10.0.93 (APK SPDA versionCode 78) — aterramento: tipo "apenas uma haste de aterramento"
+- No subsistema de **aterramento**, foi incluído um novo tipo selecionável: **"Apenas uma haste de aterramento (haste única)"**,
+  ao lado dos tipos já existentes (anel em cobre com/sem hastes, hastes em linha e malha estrutural).
+- O novo tipo tem **ilustração própria** (SVG) — uma única haste cravada, ligada à descida — e **texto descritivo** no laudo
+  (eletrodo em haste única, arranjo A — NBR 5419-3:2026, 5.5.2.1), citando o comprimento mínimo da Figura 3 da norma.
+- Vale para inspeções de **SPDA completo** e de **aterramento**.
+
+## 10.0.92 (APK SPDA versionCode 77) — capítulo 5: rodapé no pé da página e figura-resumo centralizada
+- Na folha da **figura-resumo** (equipotencialização/DPS + figura), o **rodapé** voltou a ficar no **pé da página**,
+  igual às demais folhas (antes ficava logo abaixo da figura, no meio da página).
+- A **figura-resumo** passou a ficar **centralizada verticalmente** entre a caixa de texto de equipotencialização/DPS
+  e o rodapé.
+- Ajuste técnico: essa folha agora é uma folha própria do relatório (não mais a continuação da folha dos três
+  primeiros subsistemas), o que mantém o rodapé no pé da página; o conteúdo é distribuído com layout flexível.
+- Vale apenas para inspeções de **SPDA completo**.
+
+## 10.0.91 (APK SPDA versionCode 76) — capítulo 5: espaçamento dos subsistemas e figura junto do DPS
+- No **relatório técnico completo**, capítulo 5:
+  - **Captação, descida e aterramento** ganharam mais espaçamento entre si, ocupando melhor a 1ª folha.
+  - A **figura-resumo** passou a ficar na **mesma folha** do texto de **equipotencialização e DPS** (antes a figura
+    saía numa folha isolada e o DPS caía sozinho na folha anterior).
+  - O texto de introdução do capítulo foi enxugado para abrir espaço aos três primeiros subsistemas.
+- Os espaçamentos foram calibrados para a largura do PDF (A4), de modo que os três primeiros subsistemas preencham
+  a primeira folha sem partir a caixa do DPS, que sai inteira com a figura na folha seguinte.
+- Vale apenas para inspeções de **SPDA completo**.
+
+## 10.0.90 (APK SPDA versionCode 75) — correção de quebra de página no capítulo 5 (DPS e figura-resumo)
+- No **relatório técnico completo**, corrigido o corte entre páginas que partia ao meio a caixa do subsistema
+  **"Equipotencialização e DPS"** e a **figura-resumo** dos subsistemas:
+  - Cada bloco de subsistema (captação, descida, aterramento, equipotencialização/DPS) agora sai **inteiro** numa
+    folha — a moldura não é mais partida quando cai na virada de página.
+  - A **figura-resumo** passou a ocupar uma **folha própria**, com título centralizado, dimensionada e posicionada
+    para caber por completo em uma única página (sem corte).
+- Com isso o capítulo 5 ganhou uma folha a mais; a numeração das folhas no rodapé acompanha automaticamente.
+- Vale apenas para inspeções de **SPDA completo** (a figura-resumo só aparece nesse caso).
+
+## 10.0.89 (APK SPDA versionCode 74) — figura-resumo dos subsistemas ao final do capítulo 5 do relatório técnico
+- No **relatório técnico**, ao final do capítulo 5 ("Os subsistemas do SPDA e os ensaios realizados"), logo após a
+  descrição detalhada de cada subsistema, foi inserida uma **figura-resumo esquemática** no estilo de infográfico:
+  uma edificação com a **captação** (malha/captor na cobertura), as **descidas** no perímetro, a **equipotencialização**
+  (barra/BEP) e o **aterramento** (anel e hastes enterrados), com a descarga atmosférica e quatro rótulos explicando
+  a função de cada subsistema. A figura consolida visualmente o conteúdo do capítulo antes dos capítulos de inspeção.
+- A figura aparece apenas em inspeções de **SPDA completo**; em inspeções somente de **aterramento** o capítulo segue
+  sem a figura, mantendo apenas o bloco do subsistema de aterramento.
+- Desenhada em SVG (vetorial), renderiza com nitidez na tela, na impressão e no PDF.
+
+## 10.0.88 (APK SPDA versionCode 73) — novo capítulo 5 "Os subsistemas do SPDA e os ensaios realizados" no relatório técnico
+- No **relatório técnico** foi incluído um novo capítulo, logo após a Caracterização da edificação e **antes** da
+  "Descrição dos subsistemas evidenciados na inspeção", explicando de forma geral os subsistemas do SPDA — captação,
+  descida, aterramento e equipotencialização/DPS — com a função de cada um, os **principais materiais** empregados e as
+  **inspeções e ensaios realizados**, que serão detalhados nos capítulos seguintes (semelhante ao infográfico dos subsistemas).
+- Com isso os capítulos do relatório técnico foram renumerados: 5 = Os subsistemas do SPDA e os ensaios realizados (novo);
+  6 = Descrição dos subsistemas evidenciados; 7 = Metodologia; 8 = Folhas de ensaio; 9 = Não conformidades; 10 = Conclusão;
+  11 = Responsabilidade técnica e anexos. O sumário, os cabeçalhos e as referências internas foram ajustados.
+- No modo "só aterramento" o capítulo mostra apenas o subsistema de aterramento. Conteúdo fixo (não editável), baseado na ABNT NBR 5419-3:2026 e NBR 15749.
+
 ## 10.0.87 (APK SPDA versionCode 72) — módulo SPDA com apenas o cliente BUNGE ALIMENTOS SIA
 - Cada cliente agora tem um campo **"Módulo do cliente"** no cadastro (Ensaios de EPI, SPDA, Treinamentos ou
   Compartilhado). No módulo **SPDA** aparecem somente os clientes marcados como "SPDA" (e os "Compartilhado") —

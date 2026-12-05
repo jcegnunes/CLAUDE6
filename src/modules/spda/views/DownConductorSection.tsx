@@ -86,6 +86,12 @@ export const DownConductorSection: React.FC<{
             ))}
           </div>
         )}
+        {sel.includes('outro') && (
+          <label className="block">
+            <span className="block text-[11px] font-bold text-slate-700 mb-1">Descreva a outra descida</span>
+            <input className={inputCls} value={info.otherText || ''} disabled={readOnly} onChange={e => set({ otherText: e.target.value })} placeholder="Ex.: descida por tubulação metálica, cabo de aço do guindaste…" aria-label="Descrição da outra descida" />
+          </label>
+        )}
         <label className="block">
           <span className="block text-[11px] font-bold text-slate-700 mb-1">Observações sobre as descidas existentes</span>
           <textarea className={inputCls} rows={2} value={info.notes || ''} disabled={readOnly} onChange={e => set({ notes: e.target.value })} placeholder="Ex.: 6 descidas externas em cabo de cobre nu 35 mm² nas fachadas norte e sul…" aria-label="Observações sobre as descidas existentes" />

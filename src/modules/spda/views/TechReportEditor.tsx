@@ -178,7 +178,7 @@ export const TechReportEditor: React.FC<{ inspection: SpdaInspection; readOnly: 
       <Chapter n="1" title="Resumo executivo">{text('resumo', 4)}</Chapter>
       <Chapter n="2" title="Objetivo e escopo">{text('introducao', 6)}</Chapter>
 
-      <Chapter n="5" title="Descrição dos subsistemas evidenciados na inspeção">
+      <Chapter n="6" title="Descrição dos subsistemas evidenciados na inspeção">
         {parts.map(b => b && (
           <div key={b.id} className="space-y-3">
             {multi && <p className="text-xs font-black text-teal-800">{b.name || 'Edificação'}</p>}
@@ -191,14 +191,14 @@ export const TechReportEditor: React.FC<{ inspection: SpdaInspection; readOnly: 
         <p className="text-[10.5px] text-slate-500">Subsistemas sem tipo selecionado e sem itens avaliados ou medições não aparecem no relatório. A descrição técnica de cada tipo selecionado, a ilustração e as fotos vêm da seleção feita nas telas de Captação, Descida e Aterramento.</p>
       </Chapter>
 
-      <Chapter n="6" title="Metodologia">
+      <Chapter n="7" title="Metodologia">
         {text('metodoInspecao', 4)}
         {text('metodoContinuidade', 5, figure(<ContinuityDiagram target="descida" />, 'Figura 1'))}
         {text('metodoContinuidadeAterramento', 3, figure(<ContinuityDiagram target="aterramento" />, 'Figura 2'))}
         {text('metodoAterramento', 5, figure(<FallOfPotentialDiagram step={v.grounding.some(g => g.probeStepPct === 5) ? 5 : 10} />, 'Figura 3'))}
       </Chapter>
 
-      <Chapter n="7" title="Resultado de cada subsistema (folhas de ensaio)">
+      <Chapter n="8" title="Resultado de cada subsistema (folhas de ensaio)">
         {parts.map(b => (
           <div key={b?.id || 'geral'} className="space-y-3">
             {multi && b && <p className="text-xs font-black text-teal-800">{b.name || 'Edificação'}</p>}
@@ -218,9 +218,9 @@ export const TechReportEditor: React.FC<{ inspection: SpdaInspection; readOnly: 
         ))}
       </Chapter>
 
-      <Chapter n="8" title="Recomendações">{text('recomendacoes', 4)}</Chapter>
+      <Chapter n="9" title="Recomendações">{text('recomendacoes', 4)}</Chapter>
 
-      <Chapter n="9" title="Conclusão e parecer técnico">
+      <Chapter n="10" title="Conclusão e parecer técnico">
         <div className="border border-slate-200 rounded-xl p-3 space-y-2">
           <p className="text-xs font-bold text-slate-800">Parecer final do SPDA <span className={`ml-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${SHOWN_PILL[finalResult(v)]}`}>no relatório: {RESULT_LABEL[finalResult(v)].toLowerCase()}</span></p>
           <ResultPicker label="Parecer final" chosen={tr.results?.final} computed={finalComputed} readOnly={readOnly} onChange={r => setResult('final', r)} />

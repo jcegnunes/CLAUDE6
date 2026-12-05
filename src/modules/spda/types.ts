@@ -225,23 +225,27 @@ export interface AirTerminationInfo {
 }
 
 /** Tipos de descida existentes (seleção múltipla). */
-export type DownConductorType = 'externa' | 'pilar_estrutural' | 'pilar_metalico';
+export type DownConductorType = 'externa' | 'pilar_estrutural' | 'pilar_metalico' | 'outro';
 export interface DownConductorInfo {
   types: DownConductorType[];
   /** Material da descida externa */
   material?: 'cobre' | 'aluminio';
+  /** Descrição quando "outro" */
+  otherText?: string;
   /** Fotos do sistema existente, por tipo selecionado */
   photos?: Partial<Record<DownConductorType, SpdaPhoto[]>>;
   notes?: string;
 }
 
 /** Tipos de malha de aterramento existentes (seleção múltipla). */
-export type GroundingSystemType = 'anel_cobre' | 'anel_sem_hastes' | 'hastes_linha' | 'estrutural';
+export type GroundingSystemType = 'anel_cobre' | 'anel_sem_hastes' | 'hastes_linha' | 'haste_unica' | 'estrutural' | 'outro';
 export interface GroundingSystemInfo {
   types: GroundingSystemType[];
   /** Anel em cobre: afastamento da edificação e profundidade (m) */
   ringDistanceM?: number | null;
   ringDepthM?: number | null;
+  /** Descrição quando "outro" */
+  otherText?: string;
   /** Fotos do sistema existente, por tipo selecionado */
   photos?: Partial<Record<GroundingSystemType, SpdaPhoto[]>>;
   notes?: string;

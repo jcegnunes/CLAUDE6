@@ -17,7 +17,9 @@ const CARD_TITLE: Record<GroundingSystemType, string> = {
   anel_cobre: 'Anel de aterramento em cobre afastado da edificação, com hastes',
   anel_sem_hastes: 'Só o anel de aterramento em cobre (sem hastes)',
   hastes_linha: 'Só as hastes de aterramento em linha (sem anel)',
-  estrutural: 'Malha de aterramento estrutural na própria ferragem da edificação'
+  haste_unica: 'Apenas uma haste de aterramento (haste única)',
+  estrutural: 'Malha de aterramento estrutural na própria ferragem da edificação',
+  outro: 'Outro (descrever)'
 };
 
 const parseM = (s: string): number | null => {
@@ -107,6 +109,12 @@ export const GroundingSystemSection: React.FC<{
             {numField('Afastamento do anel até a edificação (m)', info.ringDistanceM, 'ringDistanceM', 'Ex.: 1,0')}
             {numField('Profundidade do anel (m)', info.ringDepthM, 'ringDepthM', 'Ex.: 0,5')}
           </div>
+        )}
+        {sel.includes('outro') && (
+          <label className="block">
+            <span className="block text-[11px] font-bold text-slate-700 mb-1">Descreva o outro aterramento</span>
+            <input className={inputCls} value={info.otherText || ''} disabled={readOnly} onChange={e => set({ otherText: e.target.value })} placeholder="Ex.: malha em cabo de cobre sob o piso, aterramento compartilhado com a subestação…" aria-label="Descrição do outro aterramento" />
+          </label>
         )}
         <label className="block">
           <span className="block text-[11px] font-bold text-slate-700 mb-1">Observações sobre o aterramento existente</span>
