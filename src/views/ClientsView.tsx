@@ -53,6 +53,8 @@ export const ClientsView: React.FC = () => {
   const [addressCity, setAddressCity] = useState('');
   const [addressState, setAddressState] = useState('');
   const [addressZip, setAddressZip] = useState('');
+  // Módulo dono do cliente ('' = usa o módulo atual ao criar; nos Ensaios de EPI = antigo/compartilhado)
+  const [moduleScope, setModuleScope] = useState('');
 
   const loadClients = () => {
     // cada módulo com a sua lista: mostra só os clientes do módulo atual (+ antigos sem marca)
@@ -124,6 +126,8 @@ export const ClientsView: React.FC = () => {
     setCnpjLookupError(null);
     setCnpjLookupSuccess(null);
     setEditingClientId(null);
+    // Novo cliente já nasce no módulo atual (SPDA, Ensaios…); vazio = compartilhado.
+    setModuleScope(DielectricStorageService.getSessionModule() || '');
   };
 
   const openCreateModal = () => {
@@ -149,6 +153,7 @@ export const ClientsView: React.FC = () => {
     setAddressCity(client.cidade || '');
     setAddressState(client.estado || '');
     setAddressZip(client.cep || '');
+    setModuleScope(client.module || '');
     setCnpjLookupError(null);
     setCnpjLookupSuccess(null);
     setIsAddModalOpen(true);
@@ -171,6 +176,7 @@ export const ClientsView: React.FC = () => {
     setAddressCity(existingClient.cidade || '');
     setAddressState(existingClient.estado || '');
     setAddressZip(existingClient.cep || '');
+    setModuleScope(existingClient.module || '');
     setCnpjLookupError(null);
     setCnpjLookupSuccess(`Modo de edição habilitado para ${existingClient.nomeFantasia || existingClient.razaoSocial}.`);
   };
@@ -258,6 +264,7 @@ export const ClientsView: React.FC = () => {
       cidade: addressCity.trim() || 'São Paulo',
       estado: addressState.trim().toUpperCase() || 'SP',
       cep: addressZip.trim() || '00000-000',
+      module: moduleScope || undefined,
       createdAt: existingClient?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -659,6 +666,22 @@ export const ClientsView: React.FC = () => {
                     onChange={(e) => setStateRegistration(e.target.value)}
                     className="w-full p-2 border border-slate-300 rounded-xl font-mono focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
                   />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Módulo do cliente</label>
+                  <select
+                    value={moduleScope}
+                    onChange={(e) => setModuleScope(e.target.value)}
+                    className="w-full p-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
+                    title="Define em qual módulo o cliente aparece. No SPDA, só aparecem os clientes marcados como SPDA."
+                  >
+                    <option value="ensaios">Ensaios de EPI</option>
+                    <option value="spda">SPDA</option>
+                    <option value="treinamentos">Treinamentos</option>
+                    <option value="">Compartilhado (todos os módulos)</option>
+                  </select>
+                  <p className="text-[11px] text-slate-500 mt-1">No módulo SPDA aparecem os clientes marcados como “SPDA” (e os “Compartilhado”). Marque como “Ensaios de EPI” para que o cliente fique só nos ensaios.</p>
                 </div>
 
                 <div>

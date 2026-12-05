@@ -4,11 +4,11 @@
  */
 import React, { useState } from 'react';
 import { ClipboardList, Plus } from 'lucide-react';
-import { createInspection, generateServiceOrder, listInspections, readClients, readServiceOrders, saveInspection } from '../repository';
+import { createInspection, listInspections, readClients, readServiceOrders, saveInspection } from '../repository';
 import type { SpdaInspection } from '../types';
 import { formatDateBR } from '../../../utils/dateUtils';
 import { Field, Modal, alertError, btnPrimary, btnSecondary, inputCls } from './ui';
-import { navigateTo } from './navigation';
+import { navigateTo, requestNewServiceOrder } from './navigation';
 
 type Mode = 'existente' | 'nova';
 
@@ -24,12 +24,12 @@ export const NewInspectionDialog: React.FC<{
   const startOs = initialOsId && orders.some(o => o.id === initialOsId) ? initialOsId : '';
   const [mode, setMode] = useState<Mode>(orders.length ? 'existente' : 'nova');
   const [osId, setOsId] = useState(startOs);
-  const [clientId, setClientId] = useState('');
   const [busy, setBusy] = useState(false);
 
   const os = orders.find(o => o.id === osId);
   const usedBy = os ? inspections.filter(i => i.serviceOrderId === os.id) : [];
-  const ready = mode === 'existente' ? !!os : !!clientId;
+  const hasClients = clients.length > 0;
+  const ready = mode === 'existente' ? !!os : hasClients;
 
   const withClient = (insp: SpdaInspection, id?: string): SpdaInspection => {
     const c = clients.find(x => x.id === id);
@@ -46,17 +46,21 @@ export const NewInspectionDialog: React.FC<{
   };
 
   const confirm = () => {
+    // "Gerar nova OS": abre o formulário da OS (tela Ordens de Serviço) para preenchê-la — inclusive o
+    // cliente — ANTES de iniciar a inspeção. A inspeção é iniciada ao salvar a OS.
+    if (mode === 'nova') {
+      if (!hasClients) return;
+      requestNewServiceOrder();
+      onClose();
+      navigateTo('os');
+      return;
+    }
+    if (!os) return;
     setBusy(true);
     try {
       let insp = createInspection();
-      if (mode === 'existente' && os) {
-        insp = { ...withClient(insp, os.clientId), serviceOrderId: os.id, serviceOrderNumber: os.osNumber };
-        if (!insp.clientName && os.clientName) insp.clientName = os.clientName;
-      } else {
-        insp = withClient(insp, clientId);
-        const gen = generateServiceOrder(insp);
-        insp = { ...insp, serviceOrderId: gen.id, serviceOrderNumber: gen.osNumber };
-      }
+      insp = { ...withClient(insp, os.clientId), serviceOrderId: os.id, serviceOrderNumber: os.osNumber };
+      if (!insp.clientName && os.clientName) insp.clientName = os.clientName;
       onCreated(saveInspection(insp));
     } catch (err) {
       alertError(err, 'Não foi possível criar a inspeção');
@@ -69,7 +73,7 @@ export const NewInspectionDialog: React.FC<{
   return (
     <Modal title="Nova inspeção — Ordem de Serviço" onClose={onClose} footer={<>
       <button type="button" className={btnSecondary} onClick={onClose}>Cancelar</button>
-      <button type="button" className={btnPrimary} disabled={!ready || busy} onClick={confirm}><Plus className="w-3.5 h-3.5" /> Criar inspeção</button>
+      <button type="button" className={btnPrimary} disabled={!ready || busy} onClick={confirm}><Plus className="w-3.5 h-3.5" /> {mode === 'nova' ? 'Abrir nova OS' : 'Criar inspeção'}</button>
     </>}>
       <div className="space-y-3">
         <p className="text-xs text-slate-600 flex items-start gap-1.5"><ClipboardList className="w-4 h-4 shrink-0 text-blue-700" /> Informe a Ordem de Serviço da inspeção realizada. A inspeção e o laudo ficam vinculados a ela.</p>
@@ -95,16 +99,11 @@ export const NewInspectionDialog: React.FC<{
           ) : (
             <p className="text-[11px] text-slate-500">Nenhuma OS cadastrada. Use “Gerar nova OS”.</p>
           )
-        ) : clients.length ? (
-          <>
-            <Field label="Cliente da nova OS *">
-              <select className={inputCls} value={clientId} onChange={e => setClientId(e.target.value)} aria-label="Cliente da nova OS">
-                <option value="">— escolha o cliente —</option>
-                {clients.map(c => <option key={c.id} value={c.id}>{c.nomeFantasia || c.razaoSocial}{c.cnpj ? ` · ${c.cnpj}` : ''}</option>)}
-              </select>
-            </Field>
-            <p className="text-[11px] text-slate-500">A OS é criada com a numeração oficial (OS-SPDA-AAAA-NNNN) e aparece em Clientes & OS → Ordens de serviço.</p>
-          </>
+        ) : hasClients ? (
+          <p className="text-[11px] text-slate-600 bg-blue-50 border border-blue-200 rounded-lg p-2.5">
+            A tela de <b>Ordens de Serviço</b> abre para você preencher a nova OS — cliente, ART, instrumentos
+            (numeração oficial OS-SPDA-AAAA-NNNN). Ao <b>salvar a OS</b>, a inspeção é iniciada automaticamente, vinculada a ela.
+          </p>
         ) : (
           <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 flex flex-wrap items-center gap-2">
             Nenhum cliente cadastrado para gerar a OS.

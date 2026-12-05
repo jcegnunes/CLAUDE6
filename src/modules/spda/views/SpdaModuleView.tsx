@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, ClipboardCheck, FileText, Pencil, Plus, RotateCcw, Trash2, Zap } from 'lucide-react';
 import {
-  canEditSpda, createInspection, deleteInspection, getInspection, listInspections, saveInspection, subscribeSpda, withOsData
+  canEditSpda, createInspection, createInspectionForServiceOrder, deleteInspection, getInspection, listInspections, saveInspection, subscribeSpda, withOsData
 } from '../repository';
 import {
   NORM_LABEL, protectionLabel, checklistProgress, continuityStatus, inspectionVerdict,
@@ -315,12 +315,17 @@ const Editor: React.FC<{ initial: SpdaInspection; onBack: () => void }> = ({ ini
 
 export const SpdaModuleView: React.FC = () => {
   const [, setVersion] = useState(0);
-  // "Executar Ensaios" da tela Ordens de Serviço: a inspeção dessa OS (ou a nova inspeção já com a OS)
+  // "Executar Ensaios" da tela Ordens de Serviço: a inspeção dessa OS (ou a nova inspeção já com a OS).
+  // autoCreate: inspeção iniciada logo após preencher/salvar uma OS nova — cria direto, sem o diálogo.
   const [fromOs] = useState(() => {
-    const osId = takePendingServiceOrderInspection();
-    if (!osId) return null;
-    const existing = listInspections().find(i => i.serviceOrderId === osId);
-    return { osId, inspectionId: existing?.id || null };
+    const req = takePendingServiceOrderInspection();
+    if (!req) return null;
+    const existing = listInspections().find(i => i.serviceOrderId === req.osId);
+    let inspectionId = existing?.id || null;
+    if (!inspectionId && req.autoCreate && canEditSpda()) {
+      inspectionId = createInspectionForServiceOrder(req.osId).id;
+    }
+    return { osId: req.osId, inspectionId };
   });
   // abre a inspeção da OS no passo a passo (como em "Editar")
   useEffect(() => { if (fromOs?.inspectionId) startGuided(fromOs.inspectionId); }, [fromOs]);

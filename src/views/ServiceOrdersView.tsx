@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ClipboardList,
   Plus,
@@ -13,6 +13,7 @@ import {
   Phone,
   Mail,
   User as UserIcon,
+  UserPlus,
   CheckSquare,
   Square,
   AlertCircle,
@@ -36,6 +37,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { QuickTechnicianModal } from '../components/QuickTechnicianModal';
 import { formatDateBR } from '../utils/dateUtils';
 import { SPDA_MODULE_ID, SPDA_OS_DESCRIPTION, isSpdaServiceOrder } from '../modules/spda/osText';
+import { navigateTo, peekPendingNewServiceOrder, requestServiceOrderInspection, takePendingNewServiceOrder } from '../modules/spda/views/navigation';
 
 interface ServiceOrdersViewProps {
   onStartTestForOS: (osId: string, equipmentId?: string) => void;
@@ -49,6 +51,21 @@ const defaultSpdaInstruments = (): NonNullable<ServiceOrder['spdaInstruments']> 
   { use: 'continuidade', description: 'Micro-ohmímetro / miliohmímetro 4 fios (1 A a 5 A)', model: '', serialNumber: '', calibrationCert: '' },
   { use: 'aterramento', description: 'Terrômetro digital (medição informativa)', model: '', serialNumber: '', calibrationCert: '' }
 ];
+
+/**
+ * Instrumentos "lembrados": os da última OS de SPDA que teve instrumentos realmente preenchidos.
+ * Viram o padrão da próxima OS, para reaproveitar os mesmos instrumentos entre inspeções.
+ */
+const lastUsedSpdaInstruments = (): NonNullable<ServiceOrder['spdaInstruments']> | null => {
+  const filled = (o: ServiceOrder) => (o.spdaInstruments || []).some(i => `${i.model || ''}${i.serialNumber || ''}${i.calibrationCert || ''}`.trim());
+  const found = DielectricStorageService.getServiceOrders('ALL')
+    .filter(o => isSpdaServiceOrder(o) && !o.deletedAt && filled(o))
+    .sort((a, b) => (b.updatedAt || b.openDate || '').localeCompare(a.updatedAt || a.openDate || ''))[0];
+  return found?.spdaInstruments?.length ? found.spdaInstruments.map(i => ({ ...i })) : null;
+};
+
+/** Instrumentos iniciais de uma OS nova de SPDA: os da última OS preenchida, senão os padrão. */
+const initialSpdaInstruments = (): NonNullable<ServiceOrder['spdaInstruments']> => lastUsedSpdaInstruments() || defaultSpdaInstruments();
 
 export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTestForOS, onOpenReportForOS, spdaMode = false }) => {
   const defaultDescription = spdaMode ? SPDA_OS_DESCRIPTION : 'Ensaio de rotina e periódico em EPIs/EPCs dielétricos';
@@ -66,6 +83,8 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
   const [osToDelete, setOSToDelete] = useState<ServiceOrder | null>(null);
   const [isSyncingSupabase, setIsSyncingSupabase] = useState(false);
   const [feedbackToast, setFeedbackToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  // Fluxo "Nova inspeção → Gerar nova OS": ao salvar a OS, iniciar a inspeção dela.
+  const startInspectionAfterSaveRef = useRef(false);
 
   // Form State
   const [clientId, setClientId] = useState('');
@@ -104,7 +123,8 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
     // Carrega todas as Ordens de Serviço (evitando que filtros de empresa ocultem OS já cadastradas ou sincronizadas)
     // Cada módulo vê só as suas OS: no SPDA, só as do SPDA; nos Ensaios de EPI, sem as do SPDA
     const loadedServiceOrders = DielectricStorageService.getServiceOrders('ALL').filter(os => (spdaMode ? isSpdaServiceOrder(os) : !isSpdaServiceOrder(os)));
-    const loadedClients = DielectricStorageService.getClients('ALL');
+    // Clientes do módulo atual (no SPDA, só os do SPDA; nos Ensaios, sem os do SPDA). Antigos sem marca continuam compartilhados.
+    const loadedClients = DielectricStorageService.getClients('ALL', DielectricStorageService.getSessionModule() || undefined);
     const loadedEquipment = DielectricStorageService.getEquipment('ALL');
     let loadedUsers = DielectricStorageService.getUsers('ALL');
 
@@ -140,6 +160,15 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
     };
   }, []);
 
+  // "Nova inspeção → Gerar nova OS": abre o formulário da OS já com o cliente, para preencher antes da inspeção.
+  // Usa peek (não consome): a tela pode remontar pela mudança de dados; só limpamos o pedido ao salvar/cancelar.
+  useEffect(() => {
+    if (!spdaMode || isAddModalOpen) return;
+    if (!peekPendingNewServiceOrder()) return;
+    startInspectionAfterSaveRef.current = true;
+    handleOpenAddModal();
+  }, [spdaMode, isAddModalOpen, serviceOrders.length]);
+
   const handleManualSyncSupabase = async () => {
     setIsSyncingSupabase(true);
     try {
@@ -160,7 +189,7 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
   };
 
   const handleOpenAddModal = () => {
-    const currentClients = DielectricStorageService.getClients('ALL');
+    const currentClients = DielectricStorageService.getClients('ALL', DielectricStorageService.getSessionModule() || undefined);
     let currentUsers = DielectricStorageService.getUsers('ALL');
     setClients(currentClients);
     setUsers(currentUsers);
@@ -180,14 +209,14 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
     setScheduledDate(new Date().toISOString().split('T')[0]);
     setDescription(defaultDescription);
     setSpdaType('spda');
-    setSpdaInstr(defaultSpdaInstruments());
+    setSpdaInstr(spdaMode ? initialSpdaInstruments() : defaultSpdaInstruments());
     setEditingOS(null);
     setIsAddModalOpen(true);
   };
 
   /** Abre o mesmo formulário preenchido com os dados da OS. */
   const handleOpenEditModal = (os: ServiceOrder) => {
-    setClients(DielectricStorageService.getClients('ALL'));
+    setClients(DielectricStorageService.getClients('ALL', DielectricStorageService.getSessionModule() || undefined));
     setUsers(DielectricStorageService.getUsers('ALL'));
     setEquipmentList(DielectricStorageService.getEquipment('ALL'));
     setClientId(os.clientId || '');
@@ -208,6 +237,10 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
   const closeOSModal = () => {
     setIsAddModalOpen(false);
     setEditingOS(null);
+    // Se a OS foi fechada/cancelada sem salvar, cancela também o início automático da inspeção
+    // e descarta o pedido de "Gerar nova OS" para o formulário não reabrir sozinho.
+    startInspectionAfterSaveRef.current = false;
+    takePendingNewServiceOrder();
   };
 
   const handleCreateOS = (e: React.FormEvent) => {
@@ -279,8 +312,19 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
     };
 
     const savedOS = DielectricStorageService.saveServiceOrder(newOS);
+    const startInspectionAfterSave = startInspectionAfterSaveRef.current;
     loadData();
     closeOSModal();
+
+    // Veio do fluxo "Nova inspeção → Gerar nova OS": inicia a inspeção vinculada à OS recém-salva.
+    if (startInspectionAfterSave) {
+      import('../services/supabaseService')
+        .then(({ SupabaseService }) => SupabaseService.pushRecord('service_orders', savedOS))
+        .catch(() => {});
+      requestServiceOrderInspection(savedOS.id, true);
+      navigateTo('spda');
+      return;
+    }
 
     showToast(`Ordem de Serviço ${savedOS.osNumber} aberta e sincronizada com sucesso!`, 'success');
 
@@ -384,6 +428,15 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
           >
             <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${isSyncingSupabase ? 'animate-spin' : ''}`} />
             <span>{isSyncingSupabase ? 'Sincronizando...' : 'Sincronizar Supabase'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateTo('clientes')}
+            className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-bold rounded-xl shadow-xs transition-colors active:scale-98 cursor-pointer"
+            title="Cadastrar um novo cliente (caso ainda não esteja cadastrado)"
+          >
+            <UserPlus className="w-4 h-4 text-blue-600" /> Cadastrar Cliente
           </button>
 
           <button
@@ -860,14 +913,25 @@ export const ServiceOrdersView: React.FC<ServiceOrdersViewProps> = ({ onStartTes
 
               {/* ITEM 1: SELEÇÃO DO CLIENTE CADASTRADO */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <label className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
                     <Building2 className="w-4 h-4 text-blue-600" />
                     Item 1 • Cliente Cadastrado *
                   </label>
-                  <span className="text-[11px] text-slate-500 font-medium">
-                    {clients.length} cliente(s) no sistema
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">
+                      {clients.length} cliente(s) no sistema
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => { closeOSModal(); navigateTo('clientes'); }}
+                      className="text-[11px] font-bold text-blue-600 hover:text-blue-800 bg-white hover:bg-blue-50 px-2.5 py-1.5 rounded-lg border border-blue-200/90 hover:border-blue-300 transition-all flex items-center gap-1 cursor-pointer shadow-xs active:scale-95 shrink-0"
+                      title="Cadastrar um novo cliente (caso ainda não esteja cadastrado)"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>Cadastrar Cliente</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Filter input if multiple clients */}

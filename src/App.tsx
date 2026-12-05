@@ -22,7 +22,7 @@ import { canUseModule, getAvailableWorkspaces, loadSavedWorkspace, saveWorkspace
 import { ModuleLauncherView } from './views/ModuleLauncherView';
 import { APP_ONLY_MODULE, APP_TARGET } from './appTarget';
 import { SpdaAppBottomNav, SpdaAppTopBar } from './components/SpdaAppBars';
-import { requestServiceOrderInspection, requestServiceOrderReport } from './modules/spda/views/navigation';
+import { requestServiceOrderInspection, requestServiceOrderReport, requestNewInspection } from './modules/spda/views/navigation';
 
 /** APP JVM SPDA: barras no padrão do app de Ensaios de EPI e menu sempre em gaveta. */
 const IS_SPDA_APP = APP_TARGET === 'spda';
@@ -405,6 +405,12 @@ export default function App() {
   const openSpdaInspectionForOS = (osId: string) => { requestServiceOrderInspection(osId); setActiveView('spda'); };
   const openSpdaReportForOS = (osId: string) => { requestServiceOrderReport(osId); setActiveView('spda_relatorio'); };
 
+  // Menu "Nova Inspeção" (SPDA): dispara o diálogo de nova inspeção e abre a tela de Inspeções e laudos.
+  const handleModuleNavigate = (view: string) => {
+    if (view === 'spda_nova') { requestNewInspection(); setActiveView('spda'); return; }
+    setActiveView(view);
+  };
+
   // Open Report Emission with optional filters
   const handleOpenReportEmission = (osId?: string, clientId?: string) => {
     setReportPreSelectedOSId(osId);
@@ -534,7 +540,7 @@ export default function App() {
           onUserChange={setCurrentUser}
           onUserSwitched={handleUserSwitched}
           activeView={activeView}
-          onNavigate={setActiveView}
+          onNavigate={handleModuleNavigate}
           isOnline={isOnline}
           onToggleOnline={() => setIsOnline(!isOnline)}
           pendingSyncCount={pendingSyncCount}
@@ -806,7 +812,7 @@ export default function App() {
         {/* Desktop Sidebar (no APP JVM SPDA o menu é sempre a gaveta, também no tablet) */}
         {!IS_SPDA_APP && <Sidebar
           activeView={activeView}
-          onNavigate={setActiveView}
+          onNavigate={handleModuleNavigate}
           userRole={currentUser.role}
           pendingSyncCount={pendingSyncCount}
           onToggleFieldMode={() => setIsFieldMode(!isFieldMode)}
@@ -938,7 +944,7 @@ export default function App() {
           <Sidebar
             variant="drawer"
             activeView={activeView}
-            onNavigate={(view) => { setActiveView(view); setIsMobileMenuOpen(false); }}
+            onNavigate={(view) => { handleModuleNavigate(view); setIsMobileMenuOpen(false); }}
             userRole={currentUser.role}
             pendingSyncCount={pendingSyncCount}
             onToggleFieldMode={() => { setIsMobileMenuOpen(false); setIsFieldMode(!isFieldMode); }}

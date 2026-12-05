@@ -516,6 +516,50 @@ Banco — `supabase/modules/acessos.sql` (executar uma vez no SQL Editor, depois
 - A "Data de Validade da Calibração" deixou de ser obrigatória e não tem limite de data: aceita qualquer período
   (inclusive em branco). Os demais campos marcados com * continuam obrigatórios.
 
+## 10.0.87 (APK SPDA versionCode 72) — módulo SPDA com apenas o cliente BUNGE ALIMENTOS SIA
+- Cada cliente agora tem um campo **"Módulo do cliente"** no cadastro (Ensaios de EPI, SPDA, Treinamentos ou
+  Compartilhado). No módulo **SPDA** aparecem somente os clientes marcados como "SPDA" (e os "Compartilhado") —
+  tanto no Cadastro de Empresas e Clientes quanto no seletor de cliente da Ordem de Serviço e da inspeção.
+- Os clientes dos ensaios de EPI (NACIONAL GAS, JVM ENGENHARIA, BUNGE ALIMENTOS - LUZIÂNIA, MCDONALD'S,
+  SECRETARIA DE ESTADO e SENAI) foram marcados como "Ensaios de EPI" e deixam de aparecer no módulo SPDA.
+- Resultado: o módulo SPDA lista somente **BUNGE ALIMENTOS SIA**. As OS já existentes continuam exibindo o
+  cliente que já tinham.
+
+## 10.0.86 (APK SPDA versionCode 71) — botão "Cadastrar Cliente" também no formulário da OS
+- O botão **"Cadastrar Cliente"** agora aparece também **dentro do formulário "Abrir Nova Ordem de Serviço"**,
+  no Item 1 (Cliente Cadastrado), ao lado do contador de clientes — para cadastrar um cliente novo direto
+  dali quando ele ainda não estiver na lista (abre a tela de Cadastro de Empresas e Clientes).
+
+## 10.0.85 (APK SPDA versionCode 70) — botão "Cadastrar Cliente" na tela de Ordens de Serviço
+- Adicionado o botão **"Cadastrar Cliente"** no topo da tela de **Ordens de Serviço**, ao lado de
+  "Nova Ordem de Serviço", para cadastrar um cliente novo (caso ainda não esteja cadastrado) sem sair
+  do fluxo da OS — abre a tela de Cadastro de Empresas e Clientes.
+
+## 10.0.84 (APK SPDA versionCode 69) — preencher a OS antes da inspeção + instrumentos lembrados
+- **Gerar nova OS**: no diálogo de nova inspeção, "Gerar nova OS" agora **abre a tela de Ordens de Serviço**
+  para preencher a OS (cliente, ART, instrumentos; numeração oficial OS-SPDA-AAAA-NNNN) **antes** de iniciar.
+  Ao **salvar a OS**, a inspeção é **iniciada automaticamente** vinculada a ela (não cria mais a OS em branco
+  pulando direto para a inspeção). Cancelar a OS não cria inspeção.
+- **Instrumentos lembrados**: toda OS nova de SPDA já vem pré-preenchida com os **instrumentos da última OS
+  que teve instrumentos preenchidos** (modelo, nº de série, certificado), reaproveitando-os como padrão das
+  próximas inspeções. Sem histórico, usa os instrumentos padrão.
+
+## 10.0.83 (APK SPDA versionCode 68) — novo menu "Nova Inspeção"
+- Adicionado o item **"Nova Inspeção"** no menu SPDA, logo antes de **"Inspeções e laudos"**.
+- Ao tocar nele, abre a tela de Inspeções e laudos já com o diálogo **"Nova inspeção — Ordem de Serviço"**,
+  permitindo iniciar uma nova inspeção direto do menu (mesmo atalho da barra inferior).
+
+## 10.0.82 (APK SPDA versionCode 67) — ocultados os menus "Dados relatório" e "Parâmetros do SPDA"
+- Os menus **"Dados relatório"** (menu SPDA) e **"Parâmetros do SPDA"** (Configuração do Sistema) foram
+  **ocultados**, pois os campos foram realocados para o menu **Relatório**.
+- As telas (`SpdaDataScreen` / `SpdaSettingsScreen`) continuam no código, caso seja preciso reativar.
+
+## 10.0.81 (APK SPDA versionCode 66) — fotos voltam às subpastas limpas <OS>/<edificação>/<subsistema>
+- Revertido o nome comprido da pasta-folha (10.0.80): as fotos voltam a ser gravadas em
+  **Download/JVM SPDA/<OS>/<edificação>/<subsistema>/**, cada nível como subpasta própria, como era antes.
+- A galeria do celular continua mostrando os álbuns pelo nome da última pasta (o subsistema); para ver a
+  árvore por OS e edificação, use o **gerenciador de arquivos** (Arquivos → Download → JVM SPDA).
+
 ## 10.0.80 (APK SPDA versionCode 65) — álbum das fotos identificável pela OS e edificação na galeria
 - As fotos continuam gravadas nas subpastas **Download/JVM SPDA/<OS>/<edificação>/**, mas a **pasta-folha**
   passou a ter o nome completo **"<OS> · <edificação> · <subsistema>"** (ex.: `OS123 · Bloco A · Aterramento`).

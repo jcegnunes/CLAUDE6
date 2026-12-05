@@ -414,6 +414,32 @@ export function generateServiceOrder(insp: SpdaInspection): { id: string; osNumb
   return { id: saved.id, osNumber: saved.osNumber };
 }
 
+/**
+ * Cria e salva uma inspeção já vinculada a uma OS existente (cliente e dados herdados da OS).
+ * Usada quando a inspeção é iniciada logo após preencher a OS, sem passar pelo diálogo de nova inspeção.
+ */
+export function createInspectionForServiceOrder(osId: string): SpdaInspection {
+  const os = readServiceOrders().find(o => o.id === osId);
+  let insp = createInspection();
+  if (os) {
+    const c = os.clientId ? readClients().find(x => x.id === os.clientId) : undefined;
+    if (c) {
+      insp = {
+        ...insp,
+        clientId: c.id,
+        clientName: c.razaoSocial || c.nomeFantasia,
+        clientCnpj: c.cnpj,
+        address: [c.endereco, c.numero, c.bairro].filter(Boolean).join(', '),
+        city: c.cidade,
+        state: c.estado
+      };
+    }
+    insp = { ...insp, serviceOrderId: os.id, serviceOrderNumber: os.osNumber };
+    if (!insp.clientName && os.clientName) insp.clientName = os.clientName;
+  }
+  return saveInspection(insp);
+}
+
 /** Parâmetros do SPDA da empresa (Configuração do Sistema → Parâmetros do SPDA). */
 export function spdaSettings(): NonNullable<CompanyLabInfo['spdaSettings']> {
   try { return host.companyInfo()?.spdaSettings || {}; } catch { return {}; }

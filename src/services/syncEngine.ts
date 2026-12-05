@@ -864,7 +864,8 @@ export class DielectricStorageService {
   static getClients(companyId?: string, moduleId?: string): Client[] {
     const allClients = getLocal<Client[]>(STORAGE_KEYS.CLIENTS, INITIAL_CLIENTS).filter(c => !c.deletedAt);
     const targetCompId = companyId !== undefined ? companyId : this.getActiveCompany().id;
-    // módulo: sem moduleId = todos; com moduleId = só os do módulo + antigos sem marca (compartilhados)
+    // Módulo: sem moduleId = todos; com moduleId = clientes do módulo + antigos sem marca (compartilhados).
+    // Cada cliente é atribuído a um módulo na tela de cadastro; os antigos sem marca aparecem em todos.
     const byModule = (c: Client) => !moduleId || !c.module || c.module === moduleId;
     if (targetCompId === 'ALL') {
       return allClients.filter(byModule);
@@ -894,8 +895,9 @@ export class DielectricStorageService {
       ...(existingIdx >= 0 ? allClients[existingIdx] : {}),
       ...client,
       companyId: targetCompId,
-      // registro novo: fica no módulo onde foi criado (os existentes mantêm o que já tinham)
-      module: existingIdx < 0 ? (client.module || this.getSessionModule() || undefined) : (allClients[existingIdx].module ?? client.module),
+      // registro novo: fica no módulo onde foi criado; na edição, um módulo informado explicitamente tem prioridade
+      // (permite reatribuir o cliente a outro módulo), senão mantém o que já tinha.
+      module: existingIdx < 0 ? (client.module || this.getSessionModule() || undefined) : (client.module ?? allClients[existingIdx].module),
       id: existingIdx >= 0 ? allClients[existingIdx].id : client.id,
       updatedAt: new Date().toISOString(),
       syncStatus: 'pending'

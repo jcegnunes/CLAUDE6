@@ -1,9 +1,6 @@
 /**
  * Pasta local das fotos por ordem de serviço (app Android): cada foto tirada ou anexada é gravada
- * automaticamente em Download/JVM SPDA/<OS>/<edificação>/<OS · edificação · subsistema>/.
- * As subpastas <OS>/<edificação>/ servem para navegar no gerenciador de arquivos; a pasta-folha
- * recebe o nome completo "OS · edificação · subsistema" porque a galeria do celular mostra só o
- * nome da última pasta (sem a hierarquia) — assim cada álbum fica identificável pela OS e edificação.
+ * automaticamente em Download/JVM SPDA/<OS>/<edificação>/<subsistema>/.
  * No navegador (sem o app) não há gravação automática — as fotos continuam salvas na inspeção.
  */
 import React, { createContext, useContext } from 'react';
@@ -30,17 +27,9 @@ export function safeName(s: string, max = 60): string {
   return s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/[→]/g, '-').replace(/\s+/g, ' ').trim().slice(0, max).replace(/[ .]+$/, '') || 'foto';
 }
 
-/**
- * Caminho relativo dentro de Download/JVM SPDA: mantém as subpastas <OS>/<edificação>/ e usa uma
- * pasta-folha com o nome completo "<OS> · <edificação> · <subsistema>" (a galeria mostra só o nome
- * da última pasta, então o álbum fica identificável pela OS e pela edificação).
- */
+/** Caminho relativo dentro de Download/JVM SPDA: <OS>/<edificação>/<subsistema>. */
 export function photoFolderPath(f: PhotoFolder): string {
-  const clean = (x?: string) => (x && x.trim() ? safeName(x) : '');
-  const os = clean(f.os), building = clean(f.building), subsystem = clean(f.subsystem);
-  const parents = [os, building].filter(Boolean);
-  const leaf = [os, building, subsystem].filter(Boolean).join(' · ');
-  return [...parents, leaf].filter(Boolean).join('/');
+  return [f.os, f.building, f.subsystem].filter((x): x is string => !!x && !!x.trim()).map(x => safeName(x)).join('/');
 }
 
 /** Nome do arquivo: legenda + data/hora (AAAAMMDD-HHMMSS). */
