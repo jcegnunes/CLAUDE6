@@ -24,8 +24,21 @@ import { Client } from '../types';
 import { DielectricStorageService } from '../services/syncEngine';
 import { lookupCep } from '../services/addressService';
 import { lookupCnpj, formatCnpj } from '../services/cnpjService';
+import { quoteStatsByClient, money } from '../modules/gestao/clientStats';
 
-export const ClientsView: React.FC = () => {
+interface ClientsViewProps {
+  /**
+   * Só o formulário de novo cliente (sem a lista), aberto por outra tela — ex.: botão
+   * "Cadastrar cliente" do orçamento no módulo Gestão. Mesma tela do menu Clientes.
+   */
+  formOnly?: boolean;
+  /** Cliente salvo pelo formulário (novo, ou existente aberto pela trava de duplicidade). */
+  onFormSaved?: (client: Client) => void;
+  /** Formulário fechado (salvo ou cancelado). */
+  onFormClose?: () => void;
+}
+
+export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved, onFormClose }) => {
   const [clients, setClients] = useState<Client[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -63,7 +76,29 @@ export const ClientsView: React.FC = () => {
 
   useEffect(() => {
     loadClients();
+    if (formOnly) openCreateModal();
   }, []);
+
+  // só o formulário: ao fechar, avisa quem abriu
+  const wasOpen = React.useRef(false);
+  useEffect(() => {
+    if (!formOnly) return;
+    if (isAddModalOpen) wasOpen.current = true;
+    else if (wasOpen.current) onFormClose?.();
+  }, [isAddModalOpen]);
+
+  // só o formulário, aberto sobre outra janela: o Esc fecha só ele
+  useEffect(() => {
+    if (!formOnly || !isAddModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setIsAddModalOpen(false);
+      resetForm();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [formOnly, isAddModalOpen]);
 
   // Show temporary toast feedback
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -269,8 +304,9 @@ export const ClientsView: React.FC = () => {
       updatedAt: new Date().toISOString()
     };
 
-    DielectricStorageService.saveClient(clientPayload);
+    const savedClient = DielectricStorageService.saveClient(clientPayload);
     loadClients();
+    onFormSaved?.(savedClient);
     setIsAddModalOpen(false);
 
     showToast(
@@ -304,6 +340,9 @@ export const ClientsView: React.FC = () => {
 
   const equipmentList = DielectricStorageService.getEquipment();
   const testsList = DielectricStorageService.getTests();
+  // módulo Gestão: o cartão mostra os orçamentos do cliente (e não EPIs/laudos)
+  const isGestao = DielectricStorageService.getSessionModule() === 'gestao';
+  const quoteStats = isGestao ? quoteStatsByClient() : {};
 
   return (
     <div className="space-y-6">
@@ -319,6 +358,7 @@ export const ClientsView: React.FC = () => {
         </div>
       )}
 
+      {!formOnly && (<>
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -359,6 +399,7 @@ export const ClientsView: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredClients.map(client => {
           const clientEqCount = equipmentList.filter(e => e.clientId === client.id).length;
+          const clientQuotes = isGestao ? quoteStats[client.id] : undefined;
           const clientTestsCount = testsList.filter(t => t.clientId === client.id).length;
 
           return (
@@ -429,6 +470,20 @@ export const ClientsView: React.FC = () => {
 
               {/* Card Footer with Stats and Quick Edit / Delete */}
               <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                {isGestao ? (
+                  // módulo Gestão: orçamentos do cliente (no lugar de EPIs e laudos)
+                  <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-1.5 text-slate-600" title="Orçamentos do cliente">
+                      <FileText className="w-3.5 h-3.5 text-blue-600" />
+                      <span className="font-bold text-slate-900">{clientQuotes?.orcamentos || 0}</span> Orçamentos
+                    </div>
+                    <div className="flex items-center gap-1.5 text-slate-600" title="Orçamentos aprovados e valor aprovado">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span className="font-bold text-slate-900">{clientQuotes?.aprovados || 0}</span> Aprovados
+                      {!!clientQuotes?.valorAprovado && <span className="text-slate-500">· {money(clientQuotes.valorAprovado)}</span>}
+                    </div>
+                  </div>
+                ) : (
                 <div className="flex items-center gap-3">
                   <div className="flex items-center gap-1.5 text-slate-600" title="Equipamentos cadastrados">
                     <Shield className="w-3.5 h-3.5 text-blue-600" />
@@ -439,6 +494,7 @@ export const ClientsView: React.FC = () => {
                     <span className="font-bold text-slate-900">{clientTestsCount}</span> Laudos
                   </div>
                 </div>
+                )}
 
                 <div className="flex items-center gap-1.5">
                   <button
@@ -483,9 +539,11 @@ export const ClientsView: React.FC = () => {
         </div>
       )}
 
+      </>)}
+
       {/* MODAL: Cadastrar / Editar Cliente com Trava Anti-Duplicação e CNPJ Auto-Fill */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs">
+        <div className={`fixed inset-0 ${formOnly ? 'z-[70]' : 'z-50'} flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs`}>
           <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
             <div className={`px-6 py-4 flex items-center justify-between shrink-0 text-white ${
@@ -894,9 +952,19 @@ export const ClientsView: React.FC = () => {
               {(() => {
                 const eqCount = equipmentList.filter(e => e.clientId === clientToDelete.id).length;
                 const testCount = testsList.filter(t => t.clientId === clientToDelete.id).length;
+                const qCount = isGestao ? (quoteStats[clientToDelete.id]?.orcamentos || 0) : 0;
                 return (
                   <div className="space-y-2">
-                    {(eqCount > 0 || testCount > 0) && (
+                    {isGestao && qCount > 0 && (
+                      <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 text-[11px] flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div>
+                          <span className="font-bold block">Atenção aos vínculos existentes:</span>
+                          Este cliente possui <span className="font-bold">{qCount} orçamento(s)</span> no módulo Gestão.
+                        </div>
+                      </div>
+                    )}
+                    {!isGestao && (eqCount > 0 || testCount > 0) && (
                       <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 text-[11px] flex items-start gap-2">
                         <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                         <div>

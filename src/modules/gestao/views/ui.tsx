@@ -1,5 +1,5 @@
 /** Peças visuais do módulo Gestão (mesmo padrão do módulo Treinamentos). */
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { subscribe } from '../repository';
 import { dataVersion } from '../store';
@@ -31,19 +31,31 @@ export const Field: React.FC<{ label: string; children: React.ReactNode; classNa
   </label>
 );
 
-export const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; size?: 'md' | 'lg' | 'xl' }> = ({ title, onClose, children, footer, size = 'md' }) => {
+/** Janelas abertas, na ordem (a última é a de cima). */
+const openModals: object[] = [];
+
+/** headerActions: botões no topo, ao lado do título (ex.: "Cadastrar cliente" no orçamento) */
+export const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode; size?: 'md' | 'lg' | 'xl'; headerActions?: React.ReactNode }> = ({ title, onClose, children, footer, size = 'md', headerActions }) => {
+  // Esc fecha só a janela de cima (ex.: cadastro de cliente aberto sobre o orçamento)
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const me = {};
+    openModals.push(me);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && openModals[openModals.length - 1] === me) closeRef.current(); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => { window.removeEventListener('keydown', onKey); const i = openModals.indexOf(me); if (i >= 0) openModals.splice(i, 1); };
+  }, []);
   const w = size === 'xl' ? 'sm:max-w-6xl' : size === 'lg' ? 'sm:max-w-4xl' : 'sm:max-w-xl';
   return (
     <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-end sm:items-center justify-center sm:p-4">
       <div className={`bg-white w-full ${w} max-h-[94vh] flex flex-col rounded-t-2xl sm:rounded-2xl shadow-2xl`} role="dialog" aria-label={title}>
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
           <h3 className="font-bold text-sm text-slate-900">{title}</h3>
-          <button type="button" onClick={onClose} className={btnIcon} aria-label="Fechar"><X className="w-4 h-4" /></button>
+          <div className="flex items-center gap-2">
+            {headerActions}
+            <button type="button" onClick={onClose} className={btnIcon} aria-label="Fechar"><X className="w-4 h-4" /></button>
+          </div>
         </div>
         <div className="p-4 overflow-y-auto flex-1">{children}</div>
         {footer && <div className="px-4 py-3 border-t border-slate-200 flex flex-wrap justify-end gap-2">{footer}</div>}

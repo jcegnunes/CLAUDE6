@@ -28,7 +28,8 @@ import type { Workspace } from '../modules/workspaces';
 import { ModuleAppDownload } from './ModuleAppDownload';
 import { APP_NAME, APP_TARGET } from '../appTarget';
 
-type NavItem = { id: string; label: string; icon: React.ElementType; roles: UserRole[]; badge?: string; highlight?: boolean };
+/** sub: subitem de outro item do mesmo bloco (aparece logo abaixo dele, mais recuado) */
+type NavItem = { id: string; label: string; icon: React.ElementType; roles: UserRole[]; badge?: string; highlight?: boolean; sub?: boolean };
 type NavGroup = { id: string; label?: string; icon?: React.ElementType; items: NavItem[] };
 
 /** Blocos do menu recolhidos (preferência deste aparelho). */
@@ -80,13 +81,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const sessionUser = DielectricStorageService.getCurrentUser();
   const moduleGroups: NavGroup[] = PLATFORM_MODULES
     .filter(m => isModuleEnabled(companyInfo, m.id) && canSeeModule(m, sessionUser))
-    .flatMap(m => {
-      const asNav = (it: { id: string; label: string; icon: React.ElementType; roles: UserRole[] }) => ({ id: it.id, label: it.label, icon: it.icon, roles: it.roles });
+    .flatMap((m): NavGroup[] => {
+      const asNav = (it: { id: string; label: string; icon: React.ElementType; roles: UserRole[]; parent?: string }) => ({ id: it.id, label: it.label, icon: it.icon, roles: it.roles, sub: !!it.parent });
       if (!m.menuItems?.length) return [{ id: `mod-${m.id}`, label: m.label, icon: m.icon, items: [{ id: m.id, label: m.label, icon: m.icon, roles: m.roles }] }];
       const top = workspace?.id === m.id ? m.menuItems.filter(it => it.top) : [];
       return [
         { id: `mod-${m.id}-inicio`, items: top.map(asNav) },
-        { id: `mod-${m.id}`, label: m.label, icon: m.icon, items: m.menuItems.filter(it => !top.includes(it)).map(asNav) }
+        { id: `mod-${m.id}`, label: m.label, icon: m.icon, items: m.menuItems.filter(it => !top.includes(it) && !it.section).map(asNav) },
+        // submenus do módulo (ex.: Gestão → Financeiro)
+        ...(m.menuSections || []).map(sec => ({
+          id: `mod-${m.id}-${sec.id}`, label: sec.label, icon: sec.icon,
+          items: (m.menuItems || []).filter(it => !top.includes(it) && it.section === sec.id).map(asNav)
+        }))
       ];
     });
 
@@ -143,7 +149,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <button
         key={item.id}
         onClick={() => onNavigate(item.id)}
-        className={`w-full flex items-center justify-between ${nested ? 'pl-4 pr-3 py-2' : 'px-3 py-2.5'} rounded-xl text-xs font-semibold transition-all ${
+        className={`w-full flex items-center justify-between ${item.sub ? 'pl-9 pr-3 py-1.5' : nested ? 'pl-4 pr-3 py-2' : 'px-3 py-2.5'} rounded-xl text-xs font-semibold transition-all ${
           isActive
             ? 'bg-blue-600 text-white shadow-md font-bold'
             : item.highlight

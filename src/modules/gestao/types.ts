@@ -277,7 +277,77 @@ export interface GestaoSettings {
   /** Valores padrão das novas fichas de precificação */
   sheetRef: SheetRefValues;
   sheetPct: SheetPercents;
+  /** Dados fiscais da NFS-e (os do certificado, ambiente e numeração ficam no servidor) */
+  nfse?: NfseSettings;
   updatedAt: string;
+}
+
+// ---------------------------------------------------------------- NFS-e
+
+/** Serviço do catálogo fiscal (código de tributação nacional + NBS + texto padrão). */
+export interface NfseServico {
+  id: string;
+  nome: string;
+  /** 6 dígitos: item, subitem e desdobro (LC 116) */
+  cTribNac: string;
+  /** 9 dígitos */
+  cNBS?: string;
+  descricao: string;
+}
+
+export interface NfseSettings {
+  /** município emissor (IBGE, 7 dígitos) */
+  cLocEmi: string;
+  /** inscrição municipal (opcional) */
+  im?: string;
+  /** 1 não optante, 2 MEI, 3 ME/EPP */
+  opSimpNac: 1 | 2 | 3;
+  /** 1 tributos federais e municipal pelo SN, 2 ISSQN fora do SN, 3 ambos fora */
+  regApTribSN: 1 | 2 | 3;
+  regEspTrib: number;
+  /** % aproximado total dos tributos no Simples (alíquota efetiva) */
+  pTotTribSN: number;
+  /** alíquota do ISS quando retido pelo tomador */
+  issAliq: number;
+  servicos: NfseServico[];
+  /** texto padrão das informações complementares */
+  infoPadrao?: string;
+}
+
+export type NfseStatus = 'autorizada' | 'rejeitada' | 'pendente' | 'cancelada';
+
+/** NFS-e emitida por este sistema (homologação ou produção). */
+export interface NfseNote extends BaseRecord {
+  ambiente: 1 | 2;
+  status: NfseStatus;
+  serie: string;
+  nDPS: number;
+  idDps: string;
+  chave?: string;
+  numero?: string;
+  codigoVerificacao?: string;
+  dataEmissao: string;
+  dCompet: string;
+  clientId?: string;
+  saleId?: string;
+  entryId?: string;
+  invoiceId?: string;
+  tomadorDoc: string;
+  tomadorNome: string;
+  cTribNac: string;
+  descricao: string;
+  valorServico: number;
+  desconto: number;
+  issRetido: boolean;
+  pAliq?: number;
+  valorLiquido: number;
+  erros?: Array<{ codigo: string; descricao: string }>;
+  alertas?: Array<{ codigo: string; descricao: string }>;
+  /** XML da NFS-e (gzip + base64, como a Sefin devolve) */
+  nfseXmlGz?: string;
+  eventoXmlGz?: string;
+  canceladaEm?: string;
+  motivoCancelamento?: string;
 }
 
 export interface GestaoData {
@@ -296,6 +366,7 @@ export interface GestaoData {
   invoices: Invoice[];
   bankTxs: BankTx[];
   recurring: RecurringRule[];
+  nfse: NfseNote[];
 }
 
 export type CollectionName = keyof GestaoData;
@@ -381,6 +452,9 @@ export interface Invoice extends BaseRecord {
   saleId?: string;
   /** parcela a receber ligada à nota */
   entryId?: string;
+  /** NFS-e emitida pelo sistema: chave de acesso e registro da emissão */
+  chaveAcesso?: string;
+  nfseId?: string;
 }
 
 export type BankTxStatus = 'pendente' | 'conciliado' | 'ignorado';

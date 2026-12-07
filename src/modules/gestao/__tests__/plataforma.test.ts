@@ -80,3 +80,16 @@ describe('armazenamento e sincronização do módulo', () => {
     expect(allRefsOfCompany().map(r => r.id)).toEqual(['a']);
   });
 });
+
+describe('cartão do cliente no módulo Gestão', () => {
+  it('conta orçamentos e soma só os aprovados', async () => {
+    const { quoteStatsByClient } = await import('../clientStats');
+    const linha = (v: number) => [{ id: 'l', descricao: 'x', quantidade: 1, unidade: 'un', precoUnitario: v, custoUnitario: 0 }];
+    upsertRecord('quotes', { id: 'q1', clientId: 'c1', status: 'aprovado', lines: linha(1000), descontoValor: 100 } as never);
+    upsertRecord('quotes', { id: 'q2', clientId: 'c1', status: 'enviado', lines: linha(500), descontoValor: 0 } as never);
+    upsertRecord('quotes', { id: 'q3', clientId: 'c2', status: 'aprovado', lines: linha(200), descontoValor: 0, deletedAt: '2026-12-01' } as never);
+    const s = quoteStatsByClient();
+    expect(s.c1).toEqual({ orcamentos: 2, aprovados: 1, valorAprovado: 900 });
+    expect(s.c2).toBeUndefined();
+  });
+});

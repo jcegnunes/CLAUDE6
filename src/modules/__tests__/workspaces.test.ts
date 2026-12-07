@@ -33,6 +33,13 @@ describe('Módulos liberados por usuário', () => {
     expect(ids(getAvailableWorkspaces({}, { role: 'responsavel_tecnico', allowedModules: null }))).not.toContain('gestao');
   });
 
+  it('Gestão: Clientes logo abaixo do Painel, sem Ordens de Serviço', () => {
+    const w = getAvailableWorkspaces({}, { role: 'administrativo', allowedModules: null }).find(x => x.id === 'gestao')!;
+    expect(w.groups).toEqual(['mod-gestao-inicio', 'clientes', 'mod-gestao', 'mod-gestao-financeiro', 'sistema']);
+    expect(w.hiddenItems).toContain('service_orders');
+    expect(w.home).toBe('gestao');
+  });
+
   it('perfil cliente continua só com os ensaios', () => {
     expect(ids(getAvailableWorkspaces({}, { role: 'cliente', allowedModules: null }))).toEqual(['ensaios']);
   });

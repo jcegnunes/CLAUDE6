@@ -40,7 +40,16 @@ export interface PlatformModule {
     View?: ComponentType<Record<string, never>>;
     /** Item solto no topo do menu (fora do bloco do módulo), ex.: Dashboard */
     top?: boolean;
+    /** Submenu do módulo onde o item aparece (id de menuSections), ex.: 'financeiro' */
+    section?: string;
+    /** Subitem de outro item (id do item pai): aparece logo abaixo dele, mais recuado */
+    parent?: string;
   }>;
+  /**
+   * Submenus do módulo: blocos próprios no menu, logo depois do bloco do módulo
+   * (ex.: Gestão → Financeiro com contas a pagar/receber, conciliação e DRE).
+   */
+  menuSections?: Array<{ id: string; label: string; icon: LucideIcon }>;
 }
 
 export interface ModuleSettingsItem {

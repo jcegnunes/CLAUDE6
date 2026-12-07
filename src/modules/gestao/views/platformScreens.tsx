@@ -17,6 +17,7 @@ import { RegistersView } from './RegistersView';
 import { SettingsView } from './SettingsView';
 import { ConciliacaoView } from './ConciliacaoView';
 import { DreView } from './DreView';
+import { NfseView } from './NfseView';
 
 let prepared = '';
 
@@ -83,6 +84,7 @@ export const GestaoReceberScreen = screen(Receber);
 export const GestaoPagarScreen = screen(Pagar);
 export const GestaoConciliacaoScreen = screen(ConciliacaoView);
 export const GestaoDreScreen = screen(DreView);
+export const GestaoNfseScreen = screen(NfseView);
 export const GestaoDailyScreen = screen(DailyView);
 export const GestaoRegistersScreen = screen(() => <RegistersView />);
 export const GestaoSettingsScreen = screen(SettingsView);

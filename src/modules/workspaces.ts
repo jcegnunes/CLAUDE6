@@ -62,7 +62,7 @@ export function getAvailableWorkspaces(
       // tela inicial: o painel do módulo (item "top" do menu, ex.: Dashboard do SPDA) ou a tela principal
       home: m.menuItems?.find(it => it.top)?.id || m.id,
       // Dashboard do módulo e blocos do topo (ex.: Clientes) vêm antes do bloco do módulo
-      groups: [`mod-${m.id}-inicio`, ...(m.workspace?.topGroups || []), `mod-${m.id}`, ...(m.workspace?.sharedGroups || ['validacao', 'sistema'])],
+      groups: [`mod-${m.id}-inicio`, ...(m.workspace?.topGroups || []), `mod-${m.id}`, ...(m.menuSections || []).map(sec => `mod-${m.id}-${sec.id}`), ...(m.workspace?.sharedGroups || ['validacao', 'sistema'])],
       hiddenItems: m.workspace?.hiddenItems || [],
       roles: m.roles
     }));

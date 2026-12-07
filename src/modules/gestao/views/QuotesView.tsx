@@ -1,6 +1,6 @@
 /** Orçamentos / propostas comerciais. */
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Copy, FileDown, FileSpreadsheet, FileText, Pencil, Plus, Send, Trash2, XCircle, Paperclip } from 'lucide-react';
+import { CheckCircle2, Copy, FileDown, FileSpreadsheet, FileText, Pencil, Plus, Send, Trash2, XCircle, Paperclip, UserPlus } from 'lucide-react';
 import { PurchaseOrderSection } from './PurchaseOrderSection';
 import { active, approveQuote, clientName, duplicateQuote, newQuoteDraft, quoteSale, removeRecord, saveQuote, setQuoteStatus, sheetForQuote } from '../repository';
 import { SheetEditor } from './PricingSheetView';
@@ -9,7 +9,7 @@ import { dateBr, docTotals, money, quoteExpiry, quoteSituation, QUOTE_STATUS_LAB
 import { openPdf, quotePdf } from '../pdf';
 import type { PricingSheet, Quote } from '../types';
 import { LinesEditor } from './LinesEditor';
-import { ClientSelect } from './pickers';
+import { ClientSelect, PlatformClientForm } from './pickers';
 import {
   Badge, btnIcon, btnPrimary, btnSecondary, btnSuccess, confirmAsk, EmptyState, Field, inputCls, inputSm, matches, Modal, notify, notifyError,
   NumberInput, PageHeader, SearchBox, Table, tdCls, thCls, useGestaoData
@@ -113,6 +113,8 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
   const set = (p: Partial<Quote>) => setQ(prev => ({ ...prev, ...p }));
   const obra = q.id ? quoteSale(q) : undefined;
   const sheet = sheetForQuote(q.id);
+  // cadastro de cliente pelo botão do topo: o cliente novo já fica selecionado no orçamento
+  const [newClient, setNewClient] = useState(false);
 
   const save = (): Quote | null => {
     if (!q.clientId) { notify('Selecione o cliente.', 'error'); return null; }
@@ -127,12 +129,14 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
 
   return (
     <Modal size="xl" title={q.numero ? `Orçamento ${q.numero}` : 'Novo orçamento'} onClose={onClose}
+      headerActions={<button type="button" className={btnSecondary} onClick={() => setNewClient(true)}><UserPlus className="w-4 h-4" /> Cadastrar cliente</button>}
       footer={<>
         <button type="button" className={btnSecondary} onClick={onClose}>Fechar</button>
         {q.id && <button type="button" className={btnSecondary} onClick={() => openPdf(quotePdf(q as Quote), `${q.numero}.pdf`)}><FileDown className="w-4 h-4" /> PDF</button>}
         <button type="button" className={btnPrimary} onClick={save}>Salvar</button>
         {q.status !== 'aprovado' && q.status !== 'recusado' && <button type="button" className={btnSuccess} onClick={() => { const s = save(); if (s) onApprove(s); }}><CheckCircle2 className="w-4 h-4" /> Salvar e aprovar</button>}
       </>}>
+      {newClient && <PlatformClientForm onClose={() => setNewClient(false)} onSaved={c => set({ clientId: c.id })} />}
       {sheet && (
         <div className="mb-3 p-2 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800 flex flex-wrap items-center justify-between gap-2">
           <span>Valores gerados pela planilha de precificação <b>{sheet.numero}</b>. Para mudar os valores, edite a planilha (ao salvar, o orçamento é atualizado).</span>

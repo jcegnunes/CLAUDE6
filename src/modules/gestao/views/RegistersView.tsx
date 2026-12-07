@@ -12,11 +12,12 @@ import {
 import type { GClient } from '../types';
 
 type Tab = 'clientes' | 'profissionais' | 'fornecedores' | 'contas' | 'categorias';
-const TABS: Array<[Tab, string]> = [['clientes', 'Clientes'], ['profissionais', 'Profissionais (diaristas)'], ['fornecedores', 'Fornecedores'], ['contas', 'Contas / caixa'], ['categorias', 'Categorias']];
+// clientes: menu próprio "Clientes" (cadastro da plataforma), abaixo do Painel
+const TABS: Array<[Tab, string]> = [['profissionais', 'Profissionais (diaristas)'], ['fornecedores', 'Fornecedores'], ['contas', 'Contas / caixa'], ['categorias', 'Categorias']];
 
 export const RegistersView: React.FC<{ initialTab?: Tab }> = ({ initialTab }) => {
   useGestaoData();
-  const [tab, setTab] = useState<Tab>(initialTab || 'clientes');
+  const [tab, setTab] = useState<Tab>(initialTab || 'profissionais');
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<{ tab: Tab; rec: Record<string, unknown> } | null>(null);
   const del = async (col: 'suppliers' | 'workers' | 'accounts' | 'categories', id: string, name: string) => {
@@ -26,7 +27,7 @@ export const RegistersView: React.FC<{ initialTab?: Tab }> = ({ initialTab }) =>
 
   return (
     <div>
-      <PageHeader title="Cadastros" subtitle="Clientes, profissionais pagos por diária, fornecedores, contas e categorias financeiras." />
+      <PageHeader title="Cadastros" subtitle="Profissionais pagos por diária, fornecedores, contas e categorias financeiras. Os clientes ficam no menu Clientes." />
       <div className="flex flex-wrap gap-1 mb-4 border-b border-slate-200">
         {TABS.map(([k, l]) => <button key={k} type="button" onClick={() => { setTab(k); setQ(''); }} className={`px-3 py-2 text-xs font-semibold border-b-2 -mb-px ${tab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>)}
       </div>

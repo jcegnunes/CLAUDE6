@@ -1,9 +1,11 @@
 /** Contas a receber e contas a pagar (mesma tela, filtrada pelo tipo). */
 import React, { useState } from 'react';
-import { CheckCircle2, Pencil, Plus, Repeat, RotateCcw, Trash2, Wallet } from 'lucide-react';
+import { CheckCircle2, Pencil, Plus, ReceiptText, Repeat, RotateCcw, Trash2, Wallet } from 'lucide-react';
+import { NfseEmitDialog } from './NfseView';
+import { draftFor, nfseOfEntry, type EmissionDraft } from '../nfse/service';
 import { RecurringDialog } from './RecurringDialog';
 import {
-  accountName, active, categoryName, clientName, getCollection, reopenEntry, removeRecord, saleLabel, saveEntries, settleEntry,
+  accountName, active, categoryName, clientName, getCollection, host, reopenEntry, removeRecord, saleLabel, saveEntries, settleEntry,
   supplierName, workerName
 } from '../repository';
 import { dateBr, entrySituation, ENTRY_SITUATION_LABEL, money, PAYMENT_LABEL, round2, settledAmount, todayIso, addDays } from '../rules';
@@ -26,6 +28,7 @@ export const FinanceView: React.FC<{ tipo: EntryType }> = ({ tipo }) => {
   const [editing, setEditing] = useState<Partial<FinanceEntry> | null>(null);
   const [settling, setSettling] = useState<FinanceEntry | null>(null);
   const [recorrentes, setRecorrentes] = useState(false);
+  const [nfse, setNfse] = useState<EmissionDraft | null>(null);
   const rec = tipo === 'receber';
   const today = todayIso();
   const in7 = addDays(today, 7);
@@ -93,6 +96,13 @@ export const FinanceView: React.FC<{ tipo: EntryType }> = ({ tipo }) => {
                 <td className={tdCls}><Badge color={SIT_COLOR[sit]}>{ENTRY_SITUATION_LABEL[sit]}</Badge></td>
                 <td className={`${tdCls} text-right whitespace-nowrap`}>
                   {!e.pagoEm && !e.cancelado && <button type="button" className={`${btnIcon} text-emerald-600`} title={rec ? 'Receber' : 'Pagar'} onClick={() => setSettling(e)}><CheckCircle2 className="w-4 h-4" /></button>}
+                  {rec && !e.cancelado && (() => {
+                    const notas = nfseOfEntry(e.id);
+                    const ok = notas.find(n => n.status === 'autorizada');
+                    return ok
+                      ? <span className="inline-block align-middle mr-1" title={`NFS-e ${ok.numero} (${ok.ambiente === 1 ? 'produção' : 'homologação'})`}><Badge color={ok.ambiente === 1 ? 'green' : 'amber'}>NFS-e {ok.numero}</Badge></span>
+                      : <button type="button" className={btnIcon} title="Emitir NFS-e" onClick={() => setNfse(draftFor({ client: e.clientId ? host.findClient(e.clientId) : undefined, saleId: e.saleId, entryId: e.id, valor: e.valor, descricao: e.descricao }))}><ReceiptText className="w-4 h-4" /></button>;
+                  })()}
                   {e.pagoEm && <button type="button" className={btnIcon} title="Estornar baixa" onClick={async () => { if (await confirmAsk('Estornar a baixa deste lançamento?')) { reopenEntry(e); notify('Baixa estornada.'); } }}><RotateCcw className="w-4 h-4" /></button>}
                   {!e.payrollId && <button type="button" className={btnIcon} title="Editar" onClick={() => setEditing(e)}><Pencil className="w-4 h-4" /></button>}
                   {!e.payrollId && <button type="button" className={btnIcon} title="Excluir" onClick={async () => { if (await confirmAsk('Excluir este lançamento?', { danger: true, okLabel: 'Excluir' })) { removeRecord('entries', e.id); notify('Lançamento excluído.'); } }}><Trash2 className="w-4 h-4" /></button>}
@@ -107,6 +117,7 @@ export const FinanceView: React.FC<{ tipo: EntryType }> = ({ tipo }) => {
       {editing && <EntryEditor initial={editing} onClose={() => setEditing(null)} />}
       {recorrentes && <RecurringDialog tipo={tipo} onClose={() => setRecorrentes(false)} />}
       {settling && <SettleDialog entry={settling} onClose={() => setSettling(null)} />}
+      {nfse && <NfseEmitDialog initial={nfse} onClose={() => setNfse(null)} />}
     </div>
   );
 };

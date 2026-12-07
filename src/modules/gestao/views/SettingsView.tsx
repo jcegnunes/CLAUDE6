@@ -5,6 +5,7 @@ import { clearAll, ensureDefaults, exportAll, getSettings, importAll, saveSettin
 import { exportAttachments, importAttachments } from '../attachments';
 import { pct, totalPct } from '../rules';
 import type { GestaoSettings, SheetPercents, SheetRefValues } from '../types';
+import { NfseSettingsCard } from './NfseSettingsCard';
 
 const SHEET_REF_LABELS: Array<[keyof SheetRefValues, string]> = [
   ['diariaAjudante', 'Diária ajudante'], ['diariaEngenharia', 'Diária engenharia'], ['refeicao', 'Refeição'], ['passagem', 'Passagem ida e volta'],
@@ -56,7 +57,7 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="max-w-4xl">
-      <PageHeader title="Configurações" subtitle="Dados que saem nos PDFs, valores padrão da precificação e dos orçamentos, backup."
+      <PageHeader title="Configurações" subtitle="Dados que saem nos PDFs, valores padrão da precificação e dos orçamentos, NFS-e e backup."
         actions={<button type="button" className={btnPrimary} onClick={save}><Save className="w-4 h-4" /> Salvar</button>} />
 
       <div className={`${cardCls} p-4 mb-4`}>
@@ -107,6 +108,8 @@ export const SettingsView: React.FC = () => {
           <Field label="Observações" className="sm:col-span-3"><textarea rows={2} className={inputCls} value={s.quoteObservacoes} onChange={e => setS({ ...s, quoteObservacoes: e.target.value })} /></Field>
         </div>
       </div>
+
+      <NfseSettingsCard s={s} setS={setS} />
 
       <div className={`${cardCls} p-4`}>
         <h3 className="font-bold text-sm mb-1">Dados e backup</h3>

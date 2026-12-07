@@ -10,7 +10,7 @@ import { newId, DEFAULT_SHEET_PCT, DEFAULT_SHEET_REF } from './rules';
 
 const EMPTY: GestaoData = {
   clients: [], suppliers: [], workers: [], services: [], accounts: [], categories: [],
-  quotes: [], sales: [], entries: [], dailyLogs: [], payrolls: [], pricingSheets: [], invoices: [], bankTxs: [], recurring: []
+  quotes: [], sales: [], entries: [], dailyLogs: [], payrolls: [], pricingSheets: [], invoices: [], bankTxs: [], recurring: [], nfse: []
 };
 export const COLLECTIONS = Object.keys(EMPTY) as CollectionName[];
 

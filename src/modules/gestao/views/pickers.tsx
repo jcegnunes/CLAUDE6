@@ -4,6 +4,24 @@ import { UserPlus } from 'lucide-react';
 import { active, host, saleLabel, saveClient } from '../repository';
 import type { EntryType, GClient } from '../types';
 import { btnPrimary, btnSecondary, Field, inputCls, Modal, notify } from './ui';
+import { ClientsView } from '../../../views/ClientsView';
+
+/**
+ * Cadastro de cliente: a mesma tela "Cadastrar Novo Cliente" do menu Clientes da
+ * plataforma (consulta de CNPJ, trava de duplicidade, CEP, módulo do cliente).
+ * onSaved recebe o cliente já no formato do módulo.
+ */
+export const PlatformClientForm: React.FC<{ onClose: () => void; onSaved?: (c: GClient) => void }> = ({ onClose, onSaved }) => (
+  <ClientsView
+    formOnly
+    onFormClose={onClose}
+    onFormSaved={saved => {
+      const c = host.findClient(saved.id);
+      notify(`Cliente ${saved.nomeFantasia || saved.razaoSocial} salvo.`);
+      if (c) onSaved?.(c);
+    }}
+  />
+);
 
 export const ClientSelect: React.FC<{ value: string; onChange: (id: string) => void; required?: boolean }> = ({ value, onChange }) => {
   const [quick, setQuick] = useState(false);
@@ -17,7 +35,7 @@ export const ClientSelect: React.FC<{ value: string; onChange: (id: string) => v
       {!host.sharedClients && (
         <button type="button" className={btnSecondary} title="Cadastrar cliente" onClick={() => setQuick(true)}><UserPlus className="w-4 h-4" /></button>
       )}
-      {quick && <ClientForm onClose={() => setQuick(false)} onSaved={c => { onChange(c.id); setQuick(false); }} />}
+      {quick && <PlatformClientForm onClose={() => setQuick(false)} onSaved={c => onChange(c.id)} />}
     </div>
   );
 };
