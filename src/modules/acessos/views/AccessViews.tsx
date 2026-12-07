@@ -11,7 +11,8 @@ import { AuthService } from '../../../services/authService';
 const MODULES: Array<{ id: string; label: string }> = [
   { id: 'ensaios', label: 'Ensaios de EPI' },
   { id: 'treinamentos', label: 'Treinamentos' },
-  { id: 'spda', label: 'SPDA' }
+  { id: 'spda', label: 'SPDA' },
+  { id: 'gestao', label: 'Gestão' }
 ];
 const ROLES: Array<{ id: string; label: string }> = [
   { id: 'admin', label: 'Administrador' },

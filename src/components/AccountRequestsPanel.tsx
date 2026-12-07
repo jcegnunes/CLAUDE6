@@ -19,7 +19,7 @@ const fmtDoc = (d?: string | null) => {
   if (s.length === 11) return s.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
   return s;
 };
-const MODULE_LABEL: Record<string, string> = { spda: 'SPDA', ensaios: 'Ensaios de EPI', treinamentos: 'Treinamentos' };
+const MODULE_LABEL: Record<string, string> = { spda: 'SPDA', ensaios: 'Ensaios de EPI', treinamentos: 'Treinamentos', gestao: 'Gestão' };
 
 export const AccountRequestsPanel: React.FC = () => {
   const me = AuthService.getCurrentUser();

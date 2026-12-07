@@ -1,0 +1,425 @@
+/**
+ * Tipos do módulo Gestão Administrativa (orçamentos, vendas de serviço,
+ * precificação, contas a pagar/receber e diárias de mão de obra).
+ *
+ * Todo registro tem companyId, createdAt, updatedAt e deletedAt (exclusão
+ * lógica): o mesmo formato dos demais módulos, pronto para a sincronização
+ * com o Supabase (tabelas gestao_* com o registro completo em `payload`).
+ */
+
+export interface BaseRecord {
+  id: string;
+  companyId: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string;
+  createdBy?: string;
+}
+
+// ------------------------------------------------------------------ cadastros
+
+/** Cliente local (na integração, vem do cadastro de Clientes da plataforma). */
+export interface GClient extends BaseRecord {
+  tipo: 'PJ' | 'PF';
+  razaoSocial: string;
+  nomeFantasia: string;
+  documento: string; // CNPJ ou CPF
+  endereco: string;
+  cidade: string;
+  estado: string;
+  telefone: string;
+  email: string;
+  responsavel: string;
+  observacoes?: string;
+}
+
+export interface Supplier extends BaseRecord {
+  nome: string;
+  documento: string;
+  telefone: string;
+  email: string;
+  categoriaPadrao?: string;
+  pix?: string;
+  observacoes?: string;
+}
+
+/** Profissional pago por diária (mão de obra). */
+export interface Worker extends BaseRecord {
+  nome: string;
+  cpf: string;
+  funcao: string;
+  telefone: string;
+  valorDiaria: number;
+  /** valores padrão por dia (preenchem o lançamento da diária) */
+  valorTransporte?: number;
+  valorRefeicao?: number;
+  pix?: string;
+  banco?: string;
+  ativo: boolean;
+  observacoes?: string;
+}
+
+export type ExpenseKind = 'mao_obra' | 'material' | 'equipamento' | 'deslocamento' | 'terceiro' | 'outro';
+
+/** Item de custo da composição de preço de um serviço. */
+export interface CostItem {
+  id: string;
+  kind: ExpenseKind;
+  descricao: string;
+  unidade: string; // diária, un, km, h...
+  quantidade: number;
+  custoUnitario: number;
+}
+
+/** Parâmetros do markup (percentuais sobre o preço de venda). */
+export interface PricingParams {
+  impostosPct: number; // ISS, PIS, COFINS, Simples...
+  despesasIndiretasPct: number; // rateio administrativo
+  comissaoPct: number;
+  lucroPct: number;
+}
+
+/** Serviço do catálogo, com a composição de preço (precificação). */
+export interface ServiceItem extends BaseRecord {
+  codigo: string;
+  nome: string;
+  descricao: string;
+  unidade: string;
+  costItems: CostItem[];
+  params: PricingParams;
+  /** Preço praticado (pode ser arredondado ou diferente do sugerido). */
+  precoVenda: number;
+  ativo: boolean;
+}
+
+export interface FinanceAccount extends BaseRecord {
+  nome: string; // Caixa, Banco X...
+  tipo: 'caixa' | 'banco' | 'cartao' | 'outro';
+  saldoInicial: number;
+  ativo: boolean;
+}
+
+/** Linha do DRE em que a categoria entra. */
+export type DreGroup = 'receita' | 'receita_financeira' | 'imposto' | 'custo' | 'despesa' | 'fora';
+
+export interface Category extends BaseRecord {
+  nome: string;
+  tipo: 'receita' | 'despesa';
+  /** ausente: definido pelo nome/tipo (ver dreGroupOf) */
+  grupoDre?: DreGroup;
+}
+
+// ----------------------------------------------------------------- comercial
+
+export type LineKind = 'servico' | 'material';
+
+export interface QuoteLine {
+  id: string;
+  /** Serviço ou material (ausente = serviço, orçamentos antigos) */
+  tipo?: LineKind;
+  serviceId?: string;
+  descricao: string;
+  unidade: string;
+  quantidade: number;
+  precoUnitario: number;
+  /** Custo unitário estimado (da composição), para mostrar a margem. */
+  custoUnitario: number;
+}
+
+/** Arquivo anexado (o conteúdo fica no IndexedDB, ver attachments.ts). */
+export interface Attachment {
+  id: string;
+  nome: string;
+  tipo: string;
+  tamanho: number;
+  enviadoEm: string;
+}
+
+/** Pedido de compra (PC/OC) emitido pelo cliente para o orçamento. */
+export interface PurchaseOrder {
+  numero: string;
+  data?: string;
+  valor?: number;
+  /** outras referências do cliente: requisição, OS, contrato... */
+  referencias?: string;
+  comprador?: string;
+  observacoes?: string;
+  anexos: Attachment[];
+}
+
+export type QuoteStatus = 'rascunho' | 'enviado' | 'aprovado' | 'recusado' | 'cancelado';
+
+export interface Quote extends BaseRecord {
+  numero: string;
+  clientId: string;
+  titulo: string;
+  dataEmissao: string;
+  validadeDias: number;
+  lines: QuoteLine[];
+  descontoValor: number;
+  condicoesPagamento: string;
+  prazoExecucao: string;
+  observacoes: string;
+  status: QuoteStatus;
+  /** Pedido de compra do cliente que autorizou o serviço */
+  pedido?: PurchaseOrder;
+  /** Obra (registro interno de execução/financeiro) criada ao aprovar */
+  saleId?: string;
+  statusHistory: Array<{ status: QuoteStatus; at: string; by?: string }>;
+}
+
+export type SaleStatus = 'aberta' | 'em_execucao' | 'concluida' | 'cancelada';
+
+export interface Sale extends BaseRecord {
+  numero: string;
+  clientId: string;
+  quoteId?: string;
+  titulo: string;
+  dataVenda: string;
+  lines: QuoteLine[];
+  descontoValor: number;
+  status: SaleStatus;
+  dataInicio?: string;
+  dataConclusao?: string;
+  observacoes: string;
+}
+
+// ---------------------------------------------------------------- financeiro
+
+export type EntryType = 'receber' | 'pagar';
+export type PaymentMethod = 'pix' | 'dinheiro' | 'boleto' | 'transferencia' | 'cartao' | 'cheque' | 'outro';
+
+/** Lançamento financeiro (uma parcela). */
+export interface FinanceEntry extends BaseRecord {
+  tipo: EntryType;
+  descricao: string;
+  /** gerado por uma conta recorrente (e o mês de referência, aaaa-mm) */
+  recurringId?: string;
+  competencia?: string;
+  categoriaId?: string;
+  clientId?: string;
+  supplierId?: string;
+  workerId?: string;
+  saleId?: string;
+  payrollId?: string;
+  documento?: string; // NF, boleto...
+  parcela?: string; // "1/3"
+  valor: number;
+  vencimento: string;
+  contaId?: string;
+  /** Baixa */
+  pagoEm?: string;
+  valorPago?: number;
+  jurosMulta?: number;
+  desconto?: number;
+  formaPagamento?: PaymentMethod;
+  cancelado?: boolean;
+  observacoes?: string;
+}
+
+// ------------------------------------------------------------------- diárias
+
+export interface DailyLog extends BaseRecord {
+  workerId: string;
+  data: string;
+  /** 1 = diária inteira, 0.5 = meia diária */
+  quantidade: number;
+  valorDiaria: number;
+  /** passagem / combustível do dia */
+  transporte?: number;
+  /** alimentação do dia */
+  refeicao?: number;
+  adicionais: number; // outros: hora extra, bônus
+  descontos: number; // adiantamentos, faltas
+  saleId?: string; // obra/serviço onde trabalhou
+  descricao: string;
+  /** Fechamento em que foi paga */
+  payrollId?: string;
+}
+
+/** Fechamento/pagamento das diárias de um profissional em um período. */
+export interface Payroll extends BaseRecord {
+  numero: string;
+  workerId: string;
+  periodoInicio: string;
+  periodoFim: string;
+  logIds: string[];
+  totalDiarias: number;
+  totalTransporte?: number;
+  totalRefeicao?: number;
+  totalAdicionais: number;
+  totalDescontos: number;
+  total: number;
+  /** Lançamento em contas a pagar */
+  entryId?: string;
+  pagoEm?: string;
+  formaPagamento?: PaymentMethod;
+}
+
+// ------------------------------------------------------------- configuração
+
+export interface GestaoSettings {
+  companyId: string;
+  empresa: {
+    nome: string;
+    razaoSocial: string;
+    documento: string;
+    endereco: string;
+    cidade: string;
+    telefone: string;
+    email: string;
+  };
+  defaultParams: PricingParams;
+  quoteValidadeDias: number;
+  quoteCondicoes: string;
+  quoteObservacoes: string;
+  counters: { orcamento: number; venda: number; fechamento: number; servico: number; precificacao?: number };
+  /** Valores padrão das novas fichas de precificação */
+  sheetRef: SheetRefValues;
+  sheetPct: SheetPercents;
+  updatedAt: string;
+}
+
+export interface GestaoData {
+  clients: GClient[];
+  suppliers: Supplier[];
+  workers: Worker[];
+  services: ServiceItem[];
+  accounts: FinanceAccount[];
+  categories: Category[];
+  quotes: Quote[];
+  sales: Sale[];
+  entries: FinanceEntry[];
+  dailyLogs: DailyLog[];
+  payrolls: Payroll[];
+  pricingSheets: PricingSheet[];
+  invoices: Invoice[];
+  bankTxs: BankTx[];
+  recurring: RecurringRule[];
+}
+
+export type CollectionName = keyof GestaoData;
+
+// ------------------------------------------------ ficha de precificação (planilha JVM)
+
+/** Valores de referência da planilha "Precificação Serviços JVM". */
+export interface SheetRefValues {
+  diariaAjudante: number;
+  diariaEngenharia: number;
+  refeicao: number;
+  passagem: number; // ida e volta
+  gasolina: number; // R$/litro
+  visita: number; // visita técnica / orçamento
+  custosFixos: number; // contador, água, luz, uniforme, EPI
+  manutencaoKm: number; // seguro + manutenção + IPVA por km
+  kmPorLitro: number; // consumo do veículo (planilha: 10)
+}
+
+export interface SheetPercents {
+  outrasDespesas: number; // sobre os materiais (10%)
+  impostoMateriais: number; // sobre os materiais (12%)
+  impostoNota: number; // sobre subtotal + margem (10%)
+  margem: number; // sobre o subtotal operacional (30%)
+  desconto: number; // folga para desconto, somada ao total da nota (13%)
+  /** lucro mínimo aceitável, em % do preço (análise de desconto) */
+  lucroMinimo?: number;
+}
+
+export interface SheetRealized {
+  materiais: number;
+  maoObraTerceira: number;
+  maoObraEngenharia: number;
+  despesasOperacionais: number;
+}
+
+export type PricingSheetStatus = 'em_elaboracao' | 'enviado' | 'aprovado' | 'recusado' | 'cancelado';
+
+export interface PricingSheet extends BaseRecord {
+  numero: string;
+  data: string;
+  status: PricingSheetStatus;
+  clientId: string;
+  condPagamento: string;
+  responsavel: string;
+  email: string;
+  descricao: string;
+  // Locação de Homem Hora - HH
+  dias: number;
+  ajudantes: number;
+  engenheiros: number;
+  kmDia: number;
+  visitas: number;
+  ref: SheetRefValues;
+  // Custo dos materiais
+  materiais: number;
+  locacoes: number;
+  pct: SheetPercents;
+  observacao: string;
+  realizado: SheetRealized;
+  quoteId?: string;
+  saleId?: string;
+}
+
+// ----------------------------------------------------------------- conciliação
+
+/** Nota fiscal de serviço emitida (importada do PDF ou digitada). */
+export interface Invoice extends BaseRecord {
+  numero: string;
+  numeroDps?: string;
+  dataEmissao: string;
+  tomadorDoc: string;
+  tomadorNome: string;
+  descricao: string;
+  valorServico: number;
+  /** o que o cliente deposita (serviço − retenções) */
+  valorLiquido: number;
+  retencoes: number;
+  cancelada: boolean;
+  arquivo?: string;
+  clientId?: string;
+  /** obra (orçamento aprovado) */
+  saleId?: string;
+  /** parcela a receber ligada à nota */
+  entryId?: string;
+}
+
+export type BankTxStatus = 'pendente' | 'conciliado' | 'ignorado';
+
+/** Lançamento do extrato bancário importado. */
+export interface BankTx extends BaseRecord {
+  contaId: string;
+  data: string;
+  valor: number; // + crédito, − débito
+  descricao: string;
+  fitid: string;
+  status: BankTxStatus;
+  entryId?: string;
+  /** pagamento único que quitou várias parcelas */
+  entryIds?: string[];
+  /** lançamento criado pela própria conciliação (receita/despesa avulsa) */
+  entryCriado?: boolean;
+  arquivo?: string;
+}
+
+// ------------------------------------------------------------ recorrentes
+
+export type RecurringFrequency = 'mensal' | 'trimestral' | 'anual';
+
+/** Conta que se repete (aluguel, contador, DAS, internet, contrato mensal de cliente...). */
+export interface RecurringRule extends BaseRecord {
+  tipo: EntryType;
+  descricao: string;
+  valor: number;
+  /** valor muda todo mês (DAS, energia): o lançamento é uma estimativa */
+  valorVariavel: boolean;
+  categoriaId?: string;
+  supplierId?: string;
+  clientId?: string;
+  contaId?: string;
+  diaVencimento: number;
+  frequencia: RecurringFrequency;
+  inicio: string; // aaaa-mm (primeiro mês)
+  fim?: string; // aaaa-mm (último mês), vazio = sem fim
+  ativo: boolean;
+  observacoes?: string;
+}

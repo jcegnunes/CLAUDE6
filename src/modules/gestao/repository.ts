@@ -1,0 +1,424 @@
+/**
+ * Operações do módulo Gestão (regras de negócio que gravam dados).
+ * As telas usam só este arquivo + rules.ts.
+ */
+import { host, importLocalClients } from './host.platform';
+import { active, batch, configureStore, getCollection, getSettings, importAll as importStore, removeRecord, saveSettings, upsertRecord } from './store';
+import { dailyLogTotal, docTotals, formatNumber, newId, payrollTotals, round2, splitInstallments, todayIso } from './rules';
+import type {
+  Category, DailyLog, QuoteLine, FinanceAccount, FinanceEntry, GClient, PaymentMethod, Payroll, Quote, QuoteStatus, Sale, ServiceItem, Supplier, Worker
+} from './types';
+
+configureStore({ companyId: () => host.companyId(), userName: () => host.currentUser()?.name || '' });
+
+export { host };
+export { active, getCollection, getSettings, saveSettings, removeRecord, upsertRecord, subscribe, exportAll, clearAll } from './store';
+
+/**
+ * Restaura um backup do módulo (inclusive o da fase local, app na porta 3030).
+ * Os clientes do arquivo vão para o cadastro de clientes da plataforma (módulo
+ * "gestao"); se o CNPJ já existir, os registros são religados ao cliente existente.
+ */
+export function importAll(payload: unknown): { clientes: number } {
+  const p = payload as { modulo?: string; data?: Record<string, unknown[]> };
+  if (!p || p.modulo !== 'gestao' || !p.data) throw new Error('Arquivo não é um backup do módulo Gestão.');
+  const map = importLocalClients((p.data.clients || []) as GClient[]);
+  const remap = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(remap);
+    if (v && typeof v === 'object') {
+      const out: Record<string, unknown> = {};
+      Object.entries(v as Record<string, unknown>).forEach(([k, x]) => {
+        out[k] = k === 'clientId' && typeof x === 'string' && map[x] ? map[x] : remap(x);
+      });
+      return out;
+    }
+    return v;
+  };
+  importStore({ ...p, data: { ...(remap(p.data) as Record<string, unknown[]>), clients: [] } });
+  return { clientes: Object.keys(map).length };
+}
+
+// ------------------------------------------------------------- numeração
+type CounterKey = 'orcamento' | 'venda' | 'fechamento' | 'servico' | 'precificacao';
+const PREFIX: Record<CounterKey, string> = { orcamento: 'ORC', venda: 'VND', fechamento: 'DIA', servico: 'SRV', precificacao: 'PRC' };
+
+export function nextNumber(key: CounterKey): string {
+  const s = getSettings();
+  const seq = (s.counters[key] || 0) + 1;
+  saveSettings({ counters: { ...s.counters, [key]: seq } });
+  if (key === 'servico') return `${PREFIX[key]}-${String(seq).padStart(3, '0')}`;
+  return formatNumber(PREFIX[key], new Date().getFullYear(), seq);
+}
+
+// -------------------------------------------------------- dados iniciais
+const DEFAULT_CATEGORIES: Array<[string, 'receita' | 'despesa']> = [
+  ['Venda de serviços', 'receita'],
+  ['Outras receitas', 'receita'],
+  ['Rendimentos financeiros', 'receita'],
+  ['Mão de obra (diárias)', 'despesa'],
+  ['Materiais', 'despesa'],
+  ['Combustível e deslocamento', 'despesa'],
+  ['Aluguel de equipamentos', 'despesa'],
+  ['Impostos e taxas', 'despesa'],
+  ['Despesas administrativas', 'despesa'],
+  ['Serviços de terceiros', 'despesa']
+];
+
+/** Cria categorias e a conta "Caixa" na primeira abertura da empresa. */
+export function ensureDefaults(): void {
+  if (getCollection('categories').length === 0) {
+    batch(() => DEFAULT_CATEGORIES.forEach(([nome, tipo]) => upsertRecord('categories', { nome, tipo } as Partial<Category>)));
+  }
+  if (getCollection('accounts').length === 0) {
+    upsertRecord('accounts', { nome: 'Caixa', tipo: 'caixa', saldoInicial: 0, ativo: true } as Partial<FinanceAccount>);
+  }
+}
+
+export function categoryByName(nome: string): Category | undefined {
+  return active('categories').find(c => c.nome === nome);
+}
+
+// --------------------------------------------------------------- consultas
+export const clientName = (id?: string): string => {
+  if (!id) return '—';
+  const c = host.findClient(id);
+  return c ? (c.nomeFantasia || c.razaoSocial) : '(cliente removido)';
+};
+export const workerName = (id?: string) => active('workers').find(w => w.id === id)?.nome || getCollection('workers').find(w => w.id === id)?.nome || '—';
+export const supplierName = (id?: string) => getCollection('suppliers').find(s => s.id === id)?.nome || '—';
+export const categoryName = (id?: string) => getCollection('categories').find(c => c.id === id)?.nome || '—';
+export const accountName = (id?: string) => getCollection('accounts').find(c => c.id === id)?.nome || '—';
+/** Obra = orçamento aprovado (mostra o número do orçamento). */
+export const saleLabel = (id?: string) => {
+  const s = getCollection('sales').find(x => x.id === id);
+  if (!s) return '—';
+  const q = s.quoteId ? getCollection('quotes').find(x => x.id === s.quoteId) : undefined;
+  return `${q?.numero || s.numero}${q?.pedido?.numero ? ` · PC ${q.pedido.numero}` : ''} — ${s.titulo}`;
+};
+
+/** Números que identificam o pedido do cliente (nº do PC e referências como REQ/OS/contrato). */
+export function orderRefs(q: Pick<Quote, 'pedido'>): string[] {
+  const p = q.pedido;
+  if (!p) return [];
+  const partes = (s: string) => (s || '').split(/[^0-9A-Za-z-]+/);
+  const all = [p.numero, ...partes(p.numero), ...partes(p.referencias || '')].map(s => (s || '').trim()).filter(s => /\d{3,}/.test(s));
+  return [...new Set(all)];
+}
+
+export function quoteSale(q: Pick<Quote, 'saleId'>): Sale | undefined {
+  return q.saleId ? getCollection('sales').find(s => s.id === q.saleId && !s.deletedAt) : undefined;
+}
+
+// -------------------------------------------------------------- cadastros
+export const saveClient = (c: Partial<GClient>) => host.saveClient(c as GClient);
+export const saveSupplier = (s: Partial<Supplier>) => upsertRecord('suppliers', s);
+export const saveWorker = (w: Partial<Worker>) => upsertRecord('workers', w);
+export const saveAccount = (a: Partial<FinanceAccount>) => upsertRecord('accounts', a);
+export const saveCategory = (c: Partial<Category>) => upsertRecord('categories', c);
+
+export function saveService(s: Partial<ServiceItem>): ServiceItem {
+  if (!s.id && !s.codigo) s = { ...s, codigo: nextNumber('servico') };
+  return upsertRecord('services', s);
+}
+
+// -------------------------------------------------------------- orçamentos
+export function newQuoteDraft(): Partial<Quote> {
+  const st = getSettings();
+  return {
+    numero: '', clientId: '', titulo: '', dataEmissao: todayIso(), validadeDias: st.quoteValidadeDias,
+    lines: [], descontoValor: 0, condicoesPagamento: st.quoteCondicoes, prazoExecucao: '',
+    observacoes: st.quoteObservacoes, status: 'rascunho', statusHistory: []
+  };
+}
+
+export function saveQuote(q: Partial<Quote>): Quote {
+  const data = { ...q };
+  if (!data.numero) data.numero = nextNumber('orcamento');
+  if (!data.statusHistory?.length) data.statusHistory = [{ status: data.status || 'rascunho', at: new Date().toISOString(), by: host.currentUser()?.name }];
+  const saved = upsertRecord('quotes', data);
+  // orçamento aprovado: a obra acompanha cliente, título e itens
+  const sale = quoteSale(saved);
+  if (sale) upsertRecord('sales', { ...sale, clientId: saved.clientId, titulo: saved.titulo, lines: saved.lines.map(l => ({ ...l })), descontoValor: saved.descontoValor });
+  return saved;
+}
+
+export function setQuoteStatus(q: Quote, status: QuoteStatus): Quote {
+  return upsertRecord('quotes', { ...q, status, statusHistory: [...(q.statusHistory || []), { status, at: new Date().toISOString(), by: host.currentUser()?.name }] });
+}
+
+export function duplicateQuote(q: Quote): Quote {
+  const draft = newQuoteDraft();
+  return saveQuote({
+    ...draft, clientId: q.clientId, titulo: q.titulo + ' (cópia)', lines: q.lines.map(l => ({ ...l, id: newId() })),
+    descontoValor: q.descontoValor, condicoesPagamento: q.condicoesPagamento, prazoExecucao: q.prazoExecucao, observacoes: q.observacoes
+  });
+}
+
+/** Aprova o orçamento e cria a obra (execução, parcelas e custos reais) uma única vez. */
+export function approveQuote(q: Quote): { quote: Quote; sale: Sale } {
+  if (q.saleId) {
+    const existing = getCollection('sales').find(s => s.id === q.saleId && !s.deletedAt);
+    if (existing) return { quote: q, sale: existing };
+  }
+  let sale!: Sale;
+  let quote!: Quote;
+  batch(() => {
+    sale = upsertRecord('sales', {
+      numero: nextNumber('venda'), clientId: q.clientId, quoteId: q.id, titulo: q.titulo, dataVenda: todayIso(),
+      lines: q.lines.map(l => ({ ...l })), descontoValor: q.descontoValor, status: 'aberta',
+      observacoes: [q.condicoesPagamento && `Condições: ${q.condicoesPagamento}`, q.prazoExecucao && `Prazo: ${q.prazoExecucao}`].filter(Boolean).join('\n')
+    } as Partial<Sale>);
+    quote = upsertRecord('quotes', {
+      ...q, status: 'aprovado', saleId: sale.id,
+      statusHistory: [...(q.statusHistory || []), { status: 'aprovado', at: new Date().toISOString(), by: host.currentUser()?.name }]
+    });
+  });
+  return { quote, sale };
+}
+
+// ------------------------------------------------------------------ vendas
+export function newSaleDraft(): Partial<Sale> {
+  return { numero: '', clientId: '', titulo: '', dataVenda: todayIso(), lines: [], descontoValor: 0, status: 'aberta', observacoes: '' };
+}
+
+export function saveSale(s: Partial<Sale>): Sale {
+  return upsertRecord('sales', { ...s, numero: s.numero || nextNumber('venda') });
+}
+
+export function saleEntries(saleId: string): FinanceEntry[] {
+  return active('entries').filter(e => e.saleId === saleId);
+}
+
+/** Custos reais lançados na venda: contas a pagar vinculadas + diárias trabalhadas nela. */
+export function saleRealCost(saleId: string): { pagar: number; diarias: number; total: number } {
+  const pagar = active('entries').filter(e => e.saleId === saleId && e.tipo === 'pagar' && !e.cancelado && !e.payrollId).reduce((s, e) => s + e.valor, 0);
+  const diarias = active('dailyLogs').filter(l => l.saleId === saleId).reduce((s, l) => s + dailyLogTotal(l), 0);
+  return { pagar: Math.round(pagar * 100) / 100, diarias: Math.round(diarias * 100) / 100, total: Math.round((pagar + diarias) * 100) / 100 };
+}
+
+/** Gera as parcelas a receber da venda. */
+export function generateReceivables(sale: Sale, opts: { parcelas: number; primeiroVencimento: string; intervalo: number | 'mensal'; contaId?: string; valor?: number }): FinanceEntry[] {
+  const total = opts.valor ?? docTotals(sale.lines, sale.descontoValor).total;
+  const cat = categoryByName('Venda de serviços');
+  const parts = splitInstallments(total, opts.parcelas, opts.primeiroVencimento, opts.intervalo);
+  const out: FinanceEntry[] = [];
+  batch(() => {
+    parts.forEach(p => out.push(upsertRecord('entries', {
+      tipo: 'receber', descricao: saleLabel(sale.id), clientId: sale.clientId, saleId: sale.id,
+      categoriaId: cat?.id, valor: p.valor, vencimento: p.vencimento, parcela: p.parcela, contaId: opts.contaId
+    } as Partial<FinanceEntry>)));
+  });
+  return out;
+}
+
+// -------------------------------------------------------------- financeiro
+export function saveEntries(base: Partial<FinanceEntry>, opts?: { parcelas: number; intervalo: number | 'mensal' }): FinanceEntry[] {
+  if (!opts || opts.parcelas <= 1 || base.id) return [upsertRecord('entries', base)];
+  const parts = splitInstallments(base.valor || 0, opts.parcelas, base.vencimento || todayIso(), opts.intervalo);
+  const out: FinanceEntry[] = [];
+  batch(() => parts.forEach(p => out.push(upsertRecord('entries', { ...base, id: undefined, valor: p.valor, vencimento: p.vencimento, parcela: p.parcela }))));
+  return out;
+}
+
+export function settleEntry(e: FinanceEntry, b: { pagoEm: string; valorPago: number; jurosMulta: number; desconto: number; formaPagamento: PaymentMethod; contaId?: string }): FinanceEntry {
+  const saved = upsertRecord('entries', { ...e, ...b });
+  if (e.payrollId) {
+    const p = getCollection('payrolls').find(x => x.id === e.payrollId);
+    if (p) upsertRecord('payrolls', { ...p, pagoEm: b.pagoEm, formaPagamento: b.formaPagamento });
+  }
+  return saved;
+}
+
+export function reopenEntry(e: FinanceEntry): FinanceEntry {
+  const saved = upsertRecord('entries', { ...e, pagoEm: undefined, valorPago: undefined, jurosMulta: undefined, desconto: undefined, formaPagamento: undefined });
+  if (e.payrollId) {
+    const p = getCollection('payrolls').find(x => x.id === e.payrollId);
+    if (p) upsertRecord('payrolls', { ...p, pagoEm: undefined, formaPagamento: undefined });
+  }
+  return saved;
+}
+
+export function accountBalance(accountId: string): number {
+  const acc = getCollection('accounts').find(a => a.id === accountId);
+  const moves = active('entries').filter(e => e.contaId === accountId && e.pagoEm && !e.cancelado)
+    .reduce((s, e) => s + (e.tipo === 'receber' ? 1 : -1) * (typeof e.valorPago === 'number' ? e.valorPago : e.valor), 0);
+  return Math.round(((acc?.saldoInicial || 0) + moves) * 100) / 100;
+}
+
+// ----------------------------------------------------------------- diárias
+export const saveDailyLog = (l: Partial<DailyLog>) => upsertRecord('dailyLogs', l);
+
+/** Lança a mesma diária para vários profissionais (equipe do dia). */
+export function saveDailyLogsForTeam(workerIds: string[], base: Omit<Partial<DailyLog>, 'workerId' | 'valorDiaria'>): DailyLog[] {
+  const out: DailyLog[] = [];
+  batch(() => workerIds.forEach(wid => {
+    const w = active('workers').find(x => x.id === wid);
+    out.push(upsertRecord('dailyLogs', {
+      ...base, workerId: wid, valorDiaria: w?.valorDiaria || 0,
+      // sem valor informado: usa o transporte/refeição padrão do cadastro de cada profissional
+      transporte: base.transporte ?? round2(w?.valorTransporte || 0),
+      refeicao: base.refeicao ?? round2(w?.valorRefeicao || 0)
+    } as Partial<DailyLog>));
+  }));
+  return out;
+}
+
+export function openLogs(workerId: string, start: string, end: string): DailyLog[] {
+  return active('dailyLogs').filter(l => l.workerId === workerId && !l.payrollId && l.data >= start && l.data <= end).sort((a, b) => a.data.localeCompare(b.data));
+}
+
+/**
+ * Fechamento das diárias de um profissional no período: marca as diárias,
+ * cria o recibo e o lançamento em contas a pagar (já pago, se informado).
+ */
+export function closePayroll(workerId: string, start: string, end: string, opts: { vencimento: string; pagarAgora?: { pagoEm: string; formaPagamento: PaymentMethod; contaId?: string } }): Payroll {
+  const logs = openLogs(workerId, start, end);
+  if (logs.length === 0) throw new Error('Nenhuma diária em aberto para este profissional no período.');
+  const t = payrollTotals(logs);
+  const worker = active('workers').find(w => w.id === workerId);
+  const cat = categoryByName('Mão de obra (diárias)');
+  let payroll!: Payroll;
+  batch(() => {
+    const id = newId();
+    const numero = nextNumber('fechamento');
+    const entry = upsertRecord('entries', {
+      tipo: 'pagar', descricao: `Diárias ${numero} — ${worker?.nome || ''}`, workerId, payrollId: id, categoriaId: cat?.id,
+      valor: t.total, vencimento: opts.vencimento,
+      ...(opts.pagarAgora ? { pagoEm: opts.pagarAgora.pagoEm, valorPago: t.total, formaPagamento: opts.pagarAgora.formaPagamento, contaId: opts.pagarAgora.contaId } : {})
+    } as Partial<FinanceEntry>);
+    payroll = upsertRecord('payrolls', {
+      id, numero, workerId, periodoInicio: start, periodoFim: end, logIds: logs.map(l => l.id),
+      totalDiarias: t.totalDiarias, totalTransporte: t.totalTransporte, totalRefeicao: t.totalRefeicao, totalAdicionais: t.totalAdicionais, totalDescontos: t.totalDescontos, total: t.total,
+      entryId: entry.id, pagoEm: opts.pagarAgora?.pagoEm, formaPagamento: opts.pagarAgora?.formaPagamento
+    } as Partial<Payroll>);
+    logs.forEach(l => upsertRecord('dailyLogs', { ...l, payrollId: id }));
+  });
+  return payroll;
+}
+
+/** Desfaz o fechamento: libera as diárias e exclui o lançamento. */
+export function undoPayroll(p: Payroll): void {
+  batch(() => {
+    active('dailyLogs').filter(l => l.payrollId === p.id).forEach(l => upsertRecord('dailyLogs', { ...l, payrollId: undefined }));
+    if (p.entryId) removeRecord('entries', p.entryId);
+    removeRecord('payrolls', p.id);
+  });
+}
+
+// ------------------------------------------- fichas de precificação (planilha)
+import { calcSheet, dailyLogTotal as logTotal } from './rules';
+import type { PricingSheet, SheetRealized } from './types';
+
+export function newSheetDraft(): Partial<PricingSheet> {
+  const st = getSettings();
+  return {
+    numero: '', data: todayIso(), status: 'em_elaboracao', clientId: '', condPagamento: st.quoteCondicoes, responsavel: '', email: '', descricao: '',
+    dias: 1, ajudantes: 0, engenheiros: 1, kmDia: 0, visitas: 0,
+    ref: { ...st.sheetRef }, materiais: 0, locacoes: 0, pct: { ...st.sheetPct }, observacao: '',
+    realizado: { materiais: 0, maoObraTerceira: 0, maoObraEngenharia: 0, despesasOperacionais: 0 }
+  };
+}
+
+export function saveSheet(s: Partial<PricingSheet>): PricingSheet {
+  return upsertRecord('pricingSheets', { ...s, numero: s.numero || nextNumber('precificacao') });
+}
+
+export function duplicateSheet(s: PricingSheet): PricingSheet {
+  const { id: _id, numero: _n, quoteId: _q, saleId: _s, createdAt: _c, updatedAt: _u, ...rest } = s;
+  return saveSheet({ ...rest, data: todayIso(), status: 'em_elaboracao', descricao: s.descricao + ' (cópia)', realizado: { materiais: 0, maoObraTerceira: 0, maoObraEngenharia: 0, despesasOperacionais: 0 } });
+}
+
+/** Ficha de precificação que gerou o orçamento (se houver). */
+export function sheetForQuote(quoteId?: string): PricingSheet | undefined {
+  return quoteId ? active('pricingSheets').find(s => s.quoteId === quoteId) : undefined;
+}
+
+/** Cria ou atualiza o orçamento com o valor da proposta da ficha (aprovado: a obra acompanha). */
+export function quoteFromSheet(s: PricingSheet): Quote {
+  const c = calcSheet(s);
+  // mesmo fator (margem, imposto e desconto) sobre materiais e serviço: a soma é o valor da proposta
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const fator = c.subtotal > 0 ? c.valorProposta / c.subtotal : 1;
+  const matPreco = r2(c.totalMateriais * fator);
+  const lines: QuoteLine[] = [{ id: newId(), tipo: 'servico', descricao: s.descricao || 'Serviço', unidade: 'serviço', quantidade: 1, precoUnitario: r2(r2(c.valorProposta) - matPreco), custoUnitario: r2(c.subtotal - c.totalMateriais) }];
+  if (c.totalMateriais > 0) lines.push({ id: newId(), tipo: 'material', descricao: 'Materiais' + (s.locacoes ? ' e locações' : ''), unidade: 'vb', quantidade: 1, precoUnitario: matPreco, custoUnitario: r2(c.totalMateriais) });
+  const existing = s.quoteId ? getCollection('quotes').find(q => q.id === s.quoteId && !q.deletedAt) : undefined;
+  const quote = existing
+    ? saveQuote({ ...existing, clientId: s.clientId, titulo: s.descricao, lines, condicoesPagamento: s.condPagamento })
+    : saveQuote({ ...newQuoteDraft(), clientId: s.clientId, titulo: s.descricao, dataEmissao: s.data, lines, condicoesPagamento: s.condPagamento, observacoes: s.observacao || getSettings().quoteObservacoes });
+  upsertRecord('pricingSheets', { ...s, quoteId: quote.id });
+  return quote;
+}
+
+/**
+ * Despesas realizadas a partir da venda vinculada: diárias trabalhadas → mão de obra
+ * terceira; contas a pagar da categoria Materiais → materiais; demais → operacionais.
+ * Mão de obra de engenharia fica como está (lançamento manual).
+ */
+export function realizedFromSale(saleId: string, current: SheetRealized): SheetRealized {
+  const matCat = categoryByName('Materiais')?.id;
+  const pagar = active('entries').filter(e => e.saleId === saleId && e.tipo === 'pagar' && !e.cancelado && !e.payrollId);
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  return {
+    materiais: r2(pagar.filter(e => e.categoriaId === matCat).reduce((a, e) => a + e.valor, 0)),
+    maoObraTerceira: r2(active('dailyLogs').filter(l => l.saleId === saleId).reduce((a, l) => a + logTotal(l), 0)),
+    maoObraEngenharia: current.maoObraEngenharia,
+    despesasOperacionais: r2(pagar.filter(e => e.categoriaId !== matCat).reduce((a, e) => a + e.valor, 0))
+  };
+}
+
+// ------------------------------------------------------------ recorrentes
+import { dueDateIn, monthLabel, recurringMonths } from './rules';
+import type { RecurringRule } from './types';
+
+/** Até que mês os lançamentos recorrentes ficam gerados (mês atual + 2: entra na previsão do caixa). */
+export function recurringHorizon(today = todayIso()): string {
+  return addMonthsYm(today.slice(0, 7), 2);
+}
+const addMonthsYm = (ym: string, n: number) => { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+
+/**
+ * Deixa os lançamentos da conta recorrente em dia: cria os meses que faltam até o
+ * horizonte, atualiza os que ainda não foram pagos (do mês atual em diante) e
+ * remove os futuros em aberto se a conta foi pausada/encerrada. Pagos nunca mudam.
+ */
+/** atualizarAbertos: só quando a própria conta recorrente foi editada (correções feitas à mão num mês são mantidas). */
+export function syncRecurring(rule: RecurringRule, today = todayIso(), atualizarAbertos = false): void {
+  const mesAtual = today.slice(0, 7);
+  const meses = rule.ativo && !rule.deletedAt ? recurringMonths(rule, recurringHorizon(today)) : [];
+  const existentes = active('entries').filter(e => e.recurringId === rule.id);
+  const porMes = new Map(existentes.map(e => [e.competencia || e.vencimento.slice(0, 7), e]));
+  const dados = (ym: string): Partial<FinanceEntry> => ({
+    tipo: rule.tipo, descricao: `${rule.descricao} — ${monthLabel(ym)}`, categoriaId: rule.categoriaId, supplierId: rule.supplierId, clientId: rule.clientId,
+    contaId: rule.contaId, valor: rule.valor, vencimento: dueDateIn(ym, rule.diaVencimento), recurringId: rule.id, competencia: ym,
+    observacoes: rule.valorVariavel ? 'Valor estimado (conta recorrente de valor variável): confira antes de pagar.' : rule.observacoes || undefined
+  });
+  batch(() => {
+    for (const ym of meses) {
+      const e = porMes.get(ym);
+      // id fixo por conta + mês: dois aparelhos gerando o mesmo mês não duplicam o lançamento
+      if (!e) upsertRecord('entries', { ...dados(ym), id: `${rule.id}-${ym}`, deletedAt: undefined });
+      else if (atualizarAbertos && !e.pagoEm && !e.cancelado && ym >= mesAtual) upsertRecord('entries', { ...e, ...dados(ym), id: e.id });
+    }
+    for (const e of existentes) {
+      const ym = e.competencia || e.vencimento.slice(0, 7);
+      if (!meses.includes(ym) && !e.pagoEm && ym >= mesAtual) removeRecord('entries', e.id);
+    }
+  });
+}
+
+export function saveRecurring(r: Partial<RecurringRule>): RecurringRule {
+  const saved = upsertRecord('recurring', r);
+  syncRecurring(saved, todayIso(), true);
+  return saved;
+}
+
+/** Exclui a conta recorrente: some com os lançamentos futuros em aberto; os pagos ficam. */
+export function deleteRecurring(r: RecurringRule): void {
+  batch(() => { removeRecord('recurring', r.id); syncRecurring({ ...r, ativo: false }); });
+}
+
+/** Na abertura do sistema: gera os meses novos de todas as recorrentes. */
+export function runRecurring(): void {
+  active('recurring').forEach(r => syncRecurring(r));
+}

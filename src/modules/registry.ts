@@ -8,8 +8,9 @@ import type { PlatformModule } from './types';
 import { treinamentosModule } from './treinamentos';
 import { spdaModule } from './spda';
 import { acessosModule } from './acessos';
+import { gestaoModule } from './gestao';
 
-export const PLATFORM_MODULES: PlatformModule[] = [treinamentosModule, spdaModule, acessosModule];
+export const PLATFORM_MODULES: PlatformModule[] = [treinamentosModule, spdaModule, gestaoModule, acessosModule];
 
 /** Módulo ligado para a empresa (ligado por padrão; desligado em Configurações). */
 export function isModuleEnabled(info: Pick<CompanyLabInfo, 'enabledModules'> | null | undefined, moduleId: string): boolean {

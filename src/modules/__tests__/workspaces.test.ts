@@ -21,9 +21,16 @@ describe('Módulos liberados por usuário', () => {
   });
 
   it('módulo desligado para a empresa não aparece nem pode ser liberado', () => {
-    const info = { enabledModules: { treinamentos: false, spda: false } };
+    const info = { enabledModules: { treinamentos: false, spda: false, gestao: false } };
     expect(ids(getAssignableModules(info))).toEqual(['ensaios']);
     expect(ids(getAvailableWorkspaces(info, { role: 'tecnico', allowedModules: null }))).toEqual(['ensaios']);
+  });
+
+  it('Gestão (financeiro) só para administrador e administrativo', () => {
+    expect(ids(getAvailableWorkspaces({}, { role: 'administrativo', allowedModules: null }))).toContain('gestao');
+    expect(ids(getAvailableWorkspaces({}, { role: 'admin', allowedModules: null }))).toContain('gestao');
+    expect(ids(getAvailableWorkspaces({}, { role: 'tecnico', allowedModules: null }))).not.toContain('gestao');
+    expect(ids(getAvailableWorkspaces({}, { role: 'responsavel_tecnico', allowedModules: null }))).not.toContain('gestao');
   });
 
   it('perfil cliente continua só com os ensaios', () => {

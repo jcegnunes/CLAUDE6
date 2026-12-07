@@ -679,6 +679,7 @@ export const ClientsView: React.FC = () => {
                     <option value="ensaios">Ensaios de EPI</option>
                     <option value="spda">SPDA</option>
                     <option value="treinamentos">Treinamentos</option>
+                    <option value="gestao">Gestão (orçamentos e financeiro)</option>
                     <option value="">Compartilhado (todos os módulos)</option>
                   </select>
                   <p className="text-[11px] text-slate-500 mt-1">No módulo SPDA aparecem os clientes marcados como “SPDA” (e os “Compartilhado”). Marque como “Ensaios de EPI” para que o cliente fique só nos ensaios.</p>

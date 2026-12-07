@@ -39,7 +39,7 @@ function spdaAccessProblem(user: User): string {
     return `O perfil do usuário ${user.name} (${user.role}) não tem acesso ao SPDA. Um administrador muda o perfil em Configurações & Backup → Usuários.`;
   }
   if (!canUseModule(user, 'spda')) {
-    const labels: Record<string, string> = { ensaios: 'Ensaios de EPI', treinamentos: 'Treinamentos', spda: 'SPDA' };
+    const labels: Record<string, string> = { ensaios: 'Ensaios de EPI', treinamentos: 'Treinamentos', spda: 'SPDA', gestao: 'Gestão' };
     const liberados = (user.allowedModules || []).map(m => labels[m] || m).join(' + ') || 'nenhum módulo';
     return `O cadastro de ${user.name} libera só: ${liberados}. Um administrador marca o módulo SPDA para este usuário em Configurações & Backup → Usuários (plataforma web).`;
   }
