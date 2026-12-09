@@ -6,8 +6,10 @@ import { dateBr, formatDoc, money } from '../rules';
 import type { NfseNote, NfseStatus } from '../types';
 import {
   AMBIENTE_LABEL, CANCEL_MOTIVOS, cancelNfse, clientById, downloadNfseXml, draftFor, draftNet, emitNfse, loadNfseConfig, nfseNotes, nfseSettings,
-  refreshNfse, validateDraft, type EmissionDraft, type NfseServerConfig
+  purgeRejectedNfse, refreshNfse, servicoCodes, validateDraft, type EmissionDraft, type NfseServerConfig
 } from '../nfse/service';
+import { MunicipioSelect } from './MunicipioSelect';
+import { NfseCodigos } from './NfseCodigos';
 import { danfsePdf } from '../nfse/danfse';
 import { openPdf } from '../pdf';
 import { ClientSelect } from './pickers';
@@ -34,6 +36,7 @@ export const NfseView: React.FC = () => {
   const [cfg, setCfg] = useState<NfseServerConfig | null>(null);
   const [cfgErr, setCfgErr] = useState('');
   useEffect(() => { loadNfseConfig().then(setCfg).catch(e => setCfgErr((e as Error).message)); }, []);
+  useEffect(() => { purgeRejectedNfse(); }, []);
 
   const list = nfseNotes().filter(n => matches(q, n.numero, String(n.nDPS), n.tomadorNome, n.tomadorDoc, n.descricao, n.chave));
 
@@ -72,10 +75,9 @@ export const NfseView: React.FC = () => {
               <td className={`${tdCls} text-right font-bold whitespace-nowrap`}>{money(n.valorServico - n.desconto)}{n.issRetido && <div className="text-[10px] text-slate-500 font-normal">líquido {money(n.valorLiquido)}</div>}</td>
               <td className={tdCls}><div className="flex flex-col items-start gap-1"><Badge color={STATUS[n.status].color}>{STATUS[n.status].label}</Badge><Badge color={n.ambiente === 1 ? 'blue' : 'amber'}>{AMBIENTE_LABEL[n.ambiente]}</Badge></div></td>
               <td className={`${tdCls} text-right whitespace-nowrap`}>
-                {(n.status === 'pendente' || n.status === 'autorizada') && <button type="button" className={btnIcon} title="Consultar na Sefin" disabled={!!busy} onClick={() => act(n.id, async () => { const r = await refreshNfse(n); notify(`DPS ${r.nDPS}: ${STATUS[r.status].label.toLowerCase()}.`, r.status === 'rejeitada' ? 'error' : 'ok'); })}><RefreshCw className={`w-4 h-4 ${busy === n.id ? 'animate-spin' : ''}`} /></button>}
+                {(n.status === 'pendente' || n.status === 'autorizada') && <button type="button" className={btnIcon} title="Consultar na Sefin" disabled={!!busy} onClick={() => act(n.id, async () => { const r = await refreshNfse(n); notify(r.status === 'rejeitada' ? `DPS ${r.nDPS}: a Sefin não gerou a nota; o registro saiu da lista. Emita de novo.` : `DPS ${r.nDPS}: ${STATUS[r.status].label.toLowerCase()}.`, r.status === 'rejeitada' ? 'error' : 'ok'); })}><RefreshCw className={`w-4 h-4 ${busy === n.id ? 'animate-spin' : ''}`} /></button>}
                 {n.nfseXmlGz && <button type="button" className={btnIcon} title="DANFSe (PDF)" onClick={() => act(n.id, async () => openPdf(await danfsePdf(n), `DANFSe-${n.numero || n.nDPS}.pdf`))}><FileText className="w-4 h-4" /></button>}
                 {n.nfseXmlGz && <button type="button" className={btnIcon} title="Baixar XML" onClick={() => act(n.id, () => downloadNfseXml(n))}><FileCode2 className="w-4 h-4" /></button>}
-                {n.status === 'rejeitada' && <button type="button" className={btnIcon} title="Corrigir e emitir de novo" onClick={() => setDraft(redraft(n))}><Send className="w-4 h-4" /></button>}
                 {n.status === 'autorizada' && <button type="button" className={`${btnIcon} text-red-600`} title="Cancelar NFS-e" onClick={() => setCancel(n)}><Ban className="w-4 h-4" /></button>}
               </td>
             </tr>
@@ -89,12 +91,6 @@ export const NfseView: React.FC = () => {
     </div>
   );
 };
-
-function redraft(n: NfseNote): EmissionDraft {
-  const c = clientById(n.clientId);
-  const base = draftFor({ client: c, saleId: n.saleId, entryId: n.entryId, valor: n.valorServico });
-  return { ...base, tomador: { ...base.tomador, doc: n.tomadorDoc, nome: n.tomadorNome }, cTribNac: n.cTribNac, descricao: n.descricao, desconto: n.desconto, issRetido: n.issRetido, pAliq: n.pAliq ?? base.pAliq };
-}
 
 /** Janela de emissão (usada aqui e na parcela a receber). */
 export const NfseEmitDialog: React.FC<{ initial: EmissionDraft; onClose: () => void; onEmitted?: (n: NfseNote) => void }> = ({ initial, onClose, onEmitted }) => {
@@ -119,7 +115,7 @@ export const NfseEmitDialog: React.FC<{ initial: EmissionDraft; onClose: () => v
   const pickService = (id: string) => {
     const s = ns.servicos.find(x => x.id === id);
     if (!s) { set({ servicoId: undefined }); return; }
-    set({ servicoId: s.id, cTribNac: s.cTribNac, cNBS: s.cNBS, descricao: s.descricao + (d.descricao && !ns.servicos.some(x => x.descricao === d.descricao) ? `\n${d.descricao}` : '') });
+    set({ servicoId: s.id, ...servicoCodes(s), descricao: s.descricao + (d.descricao && !ns.servicos.some(x => x.descricao === d.descricao) ? `\n${d.descricao}` : '') });
   };
 
   const emit = async () => {
@@ -182,10 +178,22 @@ export const NfseEmitDialog: React.FC<{ initial: EmissionDraft; onClose: () => v
             {ns.servicos.map(s => <option key={s.id} value={s.id}>{s.nome || s.cTribNac} ({s.cTribNac})</option>)}
           </select>
         </Field>
-        <div className="grid grid-cols-3 gap-2">
-          <Field label="Cód. trib."><input className={inputCls} maxLength={6} value={d.cTribNac} onChange={e => set({ cTribNac: e.target.value.replace(/\D/g, '') })} /></Field>
-          <Field label="NBS"><input className={inputCls} maxLength={9} value={d.cNBS || ''} onChange={e => set({ cNBS: e.target.value.replace(/\D/g, '') })} /></Field>
-          <Field label="Local (IBGE)"><input className={inputCls} maxLength={7} value={d.cLocPrestacao} onChange={e => set({ cLocPrestacao: e.target.value.replace(/\D/g, '') })} /></Field>
+        <Field label="Local da prestação" hint={`Onde o serviço foi feito · IBGE ${d.cLocPrestacao || '—'}`}><MunicipioSelect value={d.cLocPrestacao} onChange={v => set({ cLocPrestacao: v })} /></Field>
+        <NfseCodigos className="sm:col-span-2" value={d} onChange={set} semIbsCbs={d.informarIbsCbs === false} />
+        <div className="sm:col-span-2 flex flex-wrap items-center gap-x-5 gap-y-1 -mt-1 text-xs font-semibold text-slate-700">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={d.informarIbsCbs !== false} onChange={e => set({ informarIbsCbs: e.target.checked })} /> Informar IBS/CBS nesta nota
+          </label>
+          {d.informarIbsCbs !== false && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={!!d.indFinal} onChange={e => set({ indFinal: e.target.checked })} /> Uso ou consumo pessoal do tomador (art. 57)
+            </label>
+          )}
+          <span className="basis-full text-[11px] font-normal text-slate-500">
+            {d.informarIbsCbs === false
+              ? 'Sem IBS/CBS, como o "Não informar" do Emissor Nacional: permitido até 31/12/2026; a partir de 2027 é obrigatório.'
+              : !(d.cIndOp || d.cstIbsCbs || d.cClassTrib) ? 'Códigos de IBS/CBS em branco: a nota sai sem o grupo (opcional até 31/12/2026).' : `Apuração do IBS/CBS: ${['', 'pelo Simples Nacional', 'CBS pelo Simples e IBS regular', 'regime regular'][ns.regApIBSCBSSN || 1]} (Parâmetros → NFS-e).`}
+          </span>
         </div>
         <Field label="Descrição do serviço" className="sm:col-span-2"><textarea rows={4} className={inputCls} value={d.descricao} onChange={e => set({ descricao: e.target.value })} /></Field>
         <Field label="Informações complementares" className="sm:col-span-2" hint="Ex.: nº do pedido de compra, contrato, obra"><input className={inputCls} value={d.infoCompl || ''} onChange={e => set({ infoCompl: e.target.value })} /></Field>

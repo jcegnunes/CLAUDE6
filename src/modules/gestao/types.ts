@@ -90,7 +90,11 @@ export interface ServiceItem extends BaseRecord {
   /** Preço praticado (pode ser arredondado ou diferente do sugerido). */
   precoVenda: number;
   ativo: boolean;
+  /** códigos da NFS-e Nacional deste serviço (usados ao emitir a nota do orçamento) */
+  nfse?: ServiceNfseCodes;
 }
+
+export interface ServiceNfseCodes { cTribNac: string; cNBS?: string; cIndOp?: string; cstIbsCbs?: string; cClassTrib?: string }
 
 export interface FinanceAccount extends BaseRecord {
   nome: string; // Caixa, Banco X...
@@ -293,6 +297,12 @@ export interface NfseServico {
   /** 9 dígitos */
   cNBS?: string;
   descricao: string;
+  /** IBS/CBS (obrigatório a partir de 2027): indicador da operação (6 dígitos, Anexo VII) */
+  cIndOp?: string;
+  /** IBS/CBS: CST (3 dígitos) */
+  cstIbsCbs?: string;
+  /** IBS/CBS: classificação tributária (6 dígitos) */
+  cClassTrib?: string;
 }
 
 export interface NfseSettings {
@@ -305,6 +315,10 @@ export interface NfseSettings {
   /** 1 tributos federais e municipal pelo SN, 2 ISSQN fora do SN, 3 ambos fora */
   regApTribSN: 1 | 2 | 3;
   regEspTrib: number;
+  /** informar o grupo IBS/CBS nas notas (padrão sim; "não" só vale até 31/12/2026) */
+  ibsCbsInformar?: boolean;
+  /** Simples: regime de apuração do IBS/CBS — 1 pelo SN; 2 CBS pelo SN e IBS regular; 3 ambos regular */
+  regApIBSCBSSN?: 1 | 2 | 3;
   /** % aproximado total dos tributos no Simples (alíquota efetiva) */
   pTotTribSN: number;
   /** alíquota do ISS quando retido pelo tomador */
@@ -312,6 +326,8 @@ export interface NfseSettings {
   servicos: NfseServico[];
   /** texto padrão das informações complementares */
   infoPadrao?: string;
+  /** endereço do servidor Node.js da NFS-e (Vercel), ex.: https://jvm-nfse.vercel.app/api/nfse */
+  servidorUrl?: string;
 }
 
 export type NfseStatus = 'autorizada' | 'rejeitada' | 'pendente' | 'cancelada';
@@ -330,6 +346,8 @@ export interface NfseNote extends BaseRecord {
   dCompet: string;
   clientId?: string;
   saleId?: string;
+  /** orçamento que originou a nota */
+  quoteId?: string;
   entryId?: string;
   invoiceId?: string;
   tomadorDoc: string;

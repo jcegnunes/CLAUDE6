@@ -1,0 +1,8 @@
+{
+  "name": "jvm-nfse-server",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Servidor Node.js da NFS-e Nacional do JVM (Vercel). O código fica em ../supabase/functions/_shared/nfse.",
+  "engines": { "node": ">=20" }
+}

@@ -36,6 +36,12 @@ export interface DpsPrestador {
   opSimpNac: 1 | 2 | 3;
   /** só ME/EPP: 1 tributos federais e municipal pelo SN; 2 ISSQN fora; 3 ambos fora */
   regApTribSN?: 1 | 2 | 3;
+  /**
+   * NT 009: regime de apuração do IBS/CBS no Simples — 1 IBS e CBS pelo SN;
+   * 2 CBS pelo SN e IBS pelo regime regular; 3 ambos pelo regime regular.
+   * Só vai no XML quando DpsInput.camposSnNt009 (o XSD em vigor ainda não tem o campo).
+   */
+  regApIBSCBSSN?: 1 | 2 | 3;
   /** 0 nenhum */
   regEspTrib: number;
 }
@@ -82,7 +88,27 @@ export interface DpsValores {
   pAliq?: number;
   /** Simples Nacional: % aproximado total dos tributos (alíquota efetiva do SN) */
   pTotTribSN?: number;
+  /** PIS/COFINS (tribFed/piscofins): CST de 2 dígitos e tipo de retenção (0 = não retidos) */
+  pisCofins?: { cst: string; tpRet: number };
 }
+
+/**
+ * Grupo IBS/CBS da DPS (reforma tributária, LC 214/2025). Opcional em 2026;
+ * obrigatório a partir de 2027 (também para o Simples Nacional).
+ */
+export interface DpsIbsCbs {
+  /** código indicador da operação (Anexo VII, 6 dígitos), ex.: 100301 */
+  cIndOp: string;
+  /** CST do IBS/CBS (3 dígitos), ex.: 000 */
+  cst: string;
+  /** classificação tributária (6 dígitos), ex.: 000001 */
+  cClassTrib: string;
+  /** 1 = operação de uso ou consumo pessoal (art. 57) */
+  indFinal?: 0 | 1;
+}
+
+/** A partir desta competência o grupo IBS/CBS passa a ser exigido. */
+export const IBSCBS_OBRIGATORIO_DESDE = '2027-01-01';
 
 /** Dados da nota que o usuário preenche (sem numeração, que o servidor reserva). */
 export interface DpsDados {
@@ -92,6 +118,7 @@ export interface DpsDados {
   toma?: DpsTomador;
   serv: DpsServico;
   valores: DpsValores;
+  ibsCbs?: DpsIbsCbs;
 }
 
 export interface DpsInput extends DpsDados {
@@ -104,6 +131,10 @@ export interface DpsInput extends DpsDados {
   /** data e hora da emissão (o XML leva o horário de Brasília, -03:00) */
   dhEmi: Date | string;
   verAplic: string;
+  /** atributo versao da DPS (padrão 1.01) */
+  versao?: string;
+  /** envia os campos do Simples da NT 009 (regApIBSCBSSN) — ligar quando o XSD (Release 4) tiver */
+  camposSnNt009?: boolean;
 }
 
 export const onlyDigits = (v: unknown) => String(v ?? '').replace(/\D/g, '');
@@ -165,7 +196,8 @@ export function buildDpsXml(i: DpsInput): { xml: string; id: string } {
   const hom = i.layout === '20261124';
   const p = i.prest;
   const prest = `<prest>${docTag(p.doc)}${tag('IM', cleanText(p.im, 15))}${tag('fone', fone(p.fone))}${tag('email', email(p.email))}`
-    + `<regTrib>${tag('opSimpNac', String(p.opSimpNac))}${p.opSimpNac === 3 ? tag('regApTribSN', String(p.regApTribSN || 1)) : ''}${tag('regEspTrib', String(p.regEspTrib || 0))}</regTrib></prest>`;
+    + `<regTrib>${tag('opSimpNac', String(p.opSimpNac))}${p.opSimpNac === 3 ? tag('regApTribSN', String(p.regApTribSN || 1)) : ''}`
+    + `${i.camposSnNt009 && p.opSimpNac !== 1 && p.regApIBSCBSSN ? tag('regApIBSCBSSN', String(p.regApIBSCBSSN)) : ''}${tag('regEspTrib', String(p.regEspTrib || 0))}</regTrib></prest>`;
   const t = i.toma;
   const toma = t && onlyDigits(t.doc)
     ? `<toma>${docTag(t.doc)}${tag('IM', cleanText(t.im, 15))}${tag('xNome', cleanText(t.nome, 300))}${endTag(t.end)}${tag('fone', fone(t.fone))}${tag('email', email(t.email))}</toma>`
@@ -185,11 +217,21 @@ export function buildDpsXml(i: DpsInput): { xml: string; id: string } {
   const totTrib = v.pTotTribSN !== undefined && p.opSimpNac !== 1
     ? `<totTrib>${tag('pTotTribSN', dec2(v.pTotTribSN))}</totTrib>`
     : '<totTrib><indTotTrib>0</indTotTrib></totTrib>';
-  const valores = `<valores><vServPrest>${tag('vServ', dec2(v.vServ))}</vServPrest>${desconto}<trib>${tribMun}${totTrib}</trib></valores>`;
+  const pc = v.pisCofins;
+  const tribFed = pc ? `<tribFed><piscofins>${tag('CST', onlyDigits(pc.cst).padStart(2, '0'))}${tag('tpRetPisCofins', String(pc.tpRet))}</piscofins></tribFed>` : '';
+  const valores = `<valores><vServPrest>${tag('vServ', dec2(v.vServ))}</vServPrest>${desconto}<trib>${tribMun}${tribFed}${totTrib}</trib></valores>`;
+  const ib = i.ibsCbs;
+  // homologação (NT 009): finNFSe/indDest ficam no infDPS e CST/cClassTrib direto em trib;
+  // produção (09/02/2026): finNFSe/indDest dentro do grupo e CST/cClassTrib em trib/gIBSCBS.
+  const ibTrib = ib ? `${tag('CST', onlyDigits(ib.cst))}${tag('cClassTrib', onlyDigits(ib.cClassTrib))}` : '';
+  const ibscbs = ib
+    ? `<IBSCBS>${hom ? '' : tag('finNFSe', '0')}${tag('indFinal', ib.indFinal ? '1' : '0')}${tag('cIndOp', onlyDigits(ib.cIndOp))}${hom ? '' : tag('indDest', '0')}`
+      + `<valores><trib>${hom ? ibTrib : `<gIBSCBS>${ibTrib}</gIBSCBS>`}</trib></valores></IBSCBS>`
+    : '';
   const inf = `<infDPS Id="${id}">${tag('tpAmb', String(i.tpAmb))}${tag('dhEmi', brasiliaDateTime(i.dhEmi))}${tag('verAplic', cleanText(i.verAplic, 20))}`
     + `${tag('serie', onlyDigits(i.serie))}${tag('nDPS', String(i.nDPS))}${tag('dCompet', i.dCompet)}${tag('tpEmit', '1')}`
-    + `${hom ? tag('finNFSe', '0') : ''}${tag('cLocEmi', onlyDigits(i.cLocEmi))}${prest}${toma}${hom ? tag('indDest', '0') : ''}${serv}${valores}</infDPS>`;
-  return { id, xml: `<DPS xmlns="${NFSE_NS}" versao="${NFSE_VERSAO}">${inf}</DPS>` };
+    + `${hom ? tag('finNFSe', '0') : ''}${tag('cLocEmi', onlyDigits(i.cLocEmi))}${prest}${toma}${hom ? tag('indDest', '0') : ''}${serv}${valores}${ibscbs}</infDPS>`;
+  return { id, xml: `<DPS xmlns="${NFSE_NS}" versao="${i.versao || NFSE_VERSAO}">${inf}</DPS>` };
 }
 
 /** Confere os dados antes de reservar o número (mensagens para o usuário). */
@@ -221,6 +263,14 @@ export function validateDps(d: DpsDados & { cLocEmi?: string; serie?: string }):
   if (v && (v.vDescIncond || 0) + (v.vDescCond || 0) >= v.vServ) e.push('O desconto não pode ser igual ou maior que o valor do serviço.');
   if (v?.tpRetISSQN === 2 && !(Number(v.pAliq) > 0)) e.push('ISS retido pelo tomador: informe a alíquota do ISS.');
   if (v?.pAliq !== undefined && (Number(v.pAliq) < 0 || Number(v.pAliq) > 5)) e.push('Alíquota do ISS deve ficar entre 0 e 5%.');
+  const ib = d.ibsCbs;
+  if (ib) {
+    if (!/^\d{6}$/.test(onlyDigits(ib.cIndOp))) e.push('IBS/CBS: o indicador da operação (cIndOp) tem 6 dígitos.');
+    if (!/^\d{3}$/.test(onlyDigits(ib.cst))) e.push('IBS/CBS: o CST tem 3 dígitos.');
+    if (!/^\d{6}$/.test(onlyDigits(ib.cClassTrib))) e.push('IBS/CBS: a classificação tributária (cClassTrib) tem 6 dígitos.');
+  } else if ((d.dCompet || '') >= IBSCBS_OBRIGATORIO_DESDE) {
+    e.push('A partir de 2027 a NFS-e exige IBS/CBS: marque "Informar IBS/CBS" e preencha o indicador da operação, o CST e a classificação tributária.');
+  }
   if (d.prest?.opSimpNac === 3 && v?.pTotTribSN !== undefined && !(v.pTotTribSN >= 0 && v.pTotTribSN < 100)) e.push('% de tributos do Simples Nacional inválido.');
   return e;
 }
@@ -259,6 +309,8 @@ export interface CancelInput {
   /** 1 erro na emissão, 2 serviço não prestado, 9 outros */
   cMotivo: 1 | 2 | 9;
   xMotivo: string;
+  /** atributo versao (padrão 1.01) */
+  versao?: string;
 }
 
 export const CANCEL_EVENT = '101101';
@@ -274,7 +326,7 @@ export function buildCancelXml(c: CancelInput): { xml: string; id: string } {
   const inf = `<infPedReg Id="${id}">${tag('tpAmb', String(c.tpAmb))}${tag('verAplic', cleanText(c.verAplic, 20))}${tag('dhEvento', brasiliaDateTime(c.dhEvento))}`
     + `${autor.length === 11 ? tag('CPFAutor', autor) : tag('CNPJAutor', autor)}${tag('chNFSe', c.chNFSe.trim())}`
     + `<e101101>${tag('xDesc', 'Cancelamento de NFS-e')}${tag('cMotivo', String(c.cMotivo))}${tag('xMotivo', cleanText(c.xMotivo, 255))}</e101101></infPedReg>`;
-  return { id, xml: `<pedRegEvento xmlns="${NFSE_NS}" versao="${NFSE_VERSAO}">${inf}</pedRegEvento>` };
+  return { id, xml: `<pedRegEvento xmlns="${NFSE_NS}" versao="${c.versao || NFSE_VERSAO}">${inf}</pedRegEvento>` };
 }
 
 // ------------------------------------------------------ leitura da nota
@@ -295,7 +347,7 @@ export interface NfseResumo {
 
 /** Dados principais do XML da NFS-e autorizada. */
 export function readNfse(xml: string): NfseResumo {
-  const idm = /<infNFSe[^>]*\sId="NFS(\d{50})"/.exec(xml);
+  const idm = /<infNFSe[^>]*\sId="NFS([0-9A-Za-z]{44,60})"/.exec(xml);
   return {
     chave: idm ? idm[1] : '',
     numero: xmlText(xml, 'nNFSe'),

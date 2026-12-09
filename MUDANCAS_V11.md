@@ -77,27 +77,75 @@ certificado A1 da empresa. Começa em **homologação** (produção restrita, se
 - O certificado é conferido com a senha no aparelho e guardado **criptografado no banco**; só a
   Edge Function lê. Ele não fica no navegador.
 
+**Por que um servidor Node.js (Vercel)**
+A Sefin (IIS) só pede o certificado depois de abrir a conexão, por *renegociação* do TLS.
+O motor das Edge Functions do Supabase (Deno/rustls) não faz renegociação e a conexão cai
+("http2 error" / "connection error"). O Node.js (OpenSSL) faz — testado contra a produção
+restrita. Por isso o envio sai de uma função Node.js na Vercel (região São Paulo, `gru1`),
+pasta `nfse-server/`. A lógica é a mesma (`supabase/functions/_shared/nfse/core.ts`); a
+Edge Function `nfse-nacional` ficou só como reserva.
+
 **Implantação (uma vez)**
-1. SQL Editor do Supabase: execute de novo `supabase/modules/gestao.sql` (cria
-   `gestao_nfse_config` e as funções `jvm_gestao_nfse_*`).
-2. Terminal, na pasta JVM 11: `npx supabase functions deploy nfse-nacional`
-   (leva junto `supabase/functions/_shared/nfse`). Não precisa de segredos novos: usa os
-   automáticos `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY`.
-3. Parâmetros da Gestão: confira o CNPJ da empresa, preencha o bloco NFS-e e cadastre ao
-   menos um serviço; envie o certificado A1 e clique em **Testar conexão**.
-4. Emita uma nota de teste em homologação. Se a Sefin recusar a assinatura, troque
+1. SQL Editor do Supabase: execute de novo `supabase/modules/gestao.sql`.
+2. Publique o servidor: dê dois cliques em `nfse-serverpublicar.bat` (ou, no terminal,
+   `cd "...JVM 11
+fse-server"; .publicar.bat`). Na 1ª vez a Vercel pede login (conta grátis)
+   e pergunta se cria o projeto: aceite, nome `jvm-nfse`, pasta atual.
+3. No painel da Vercel → projeto jvm-nfse → Settings → Environment Variables, crie
+   (ambiente Production):
+   - `SUPABASE_URL` = `https://cdtbzbshylrcprvmjpgc.supabase.co`
+   - `SUPABASE_ANON_KEY` = a mesma chave anon do `.env` do app
+   - `SUPABASE_SERVICE_ROLE_KEY` = Supabase → Project Settings → API → service_role
+     (secreta: só na Vercel, nunca no app)
+   Depois rode o `publicar.bat` de novo para valer.
+4. Abra `https://<seu-projeto>.vercel.app/api/nfse` no navegador: deve mostrar `{"ok":true,...}`.
+5. Parâmetros da Gestão → NFS-e: cole o endereço em "Servidor da NFS-e (Vercel)", clique em
+   **Salvar** no topo, depois envie o certificado A1 e clique em **Testar conexão**.
+6. Emita uma nota de teste em homologação. Se a Sefin recusar a assinatura, troque
    "Assinatura" para RSA-SHA256 e teste de novo.
-5. Para produção: Parâmetros → Ambiente "Produção", confira série e próximo número, salve.
+7. Para produção: Parâmetros → Ambiente "Produção", confira série e próximo número, salve.
+
+Ao mudar o código da NFS-e, rode o `publicar.bat` de novo (ele regera `api/nfse.mjs`).
+Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs`.
 
 **Pontos a confirmar no primeiro teste**
-- Se o servidor de funções do Supabase permite a conexão com certificado (TLS mútuo,
-  `Deno.createHttpClient`). Se não permitir, o "Testar conexão" avisa e será preciso um
-  pequeno servidor intermediário.
 - SHA-1 x SHA-256 na assinatura (as bibliotecas divergem).
+- Versão da DPS: produção restrita exige `versao="1.02"` desde 07/12/2026 (Release 3 da NT 009);
+  produção usa `1.01` (conferido num XML do Emissor Nacional). Se a Sefin recusar a versão (E1235),
+  o servidor tenta as outras com o mesmo número. Para fixar: variáveis `NFSE_VERSAO_HOM`/`NFSE_VERSAO_PROD` na Vercel.
 - A produção restrita usa o leiaute novo (XSD 24/11/2026, com `finNFSe`/`indDest`); a
-  produção usa o XSD v1.01 de 09/02/2026. Quando a produção mudar, defina o segredo
-  `NFSE_LAYOUT_PROD=20261124` na função.
-- O DANFSe é gerado no aparelho (a API oficial foi desativada); o documento fiscal é o XML.
+  produção usa o XSD v1.01 de 09/02/2026. Quando a produção mudar, crie na Vercel a variável
+  `NFSE_LAYOUT_PROD=20261124`.
+- O DANFSe é gerado no aparelho (a API oficial foi desativada), no leiaute do DANFSe v2.0 do
+  Emissor Nacional; o documento fiscal é o XML.
+- **NFS-e do orçamento**: botão "Emitir NFS-e" na lista de orçamentos e no editor. Abre a emissão
+  já preenchida (tomador, serviço/códigos, descrição = título + itens, valor bruto + desconto do
+  orçamento, nº do orçamento e do pedido de compra nas informações complementares); só conferir e
+  emitir. A nota fica ligada ao orçamento (`quoteId`); avisa se o orçamento não está aprovado ou se
+  já tem nota. Os códigos vêm do serviço da Precificação (seção "Nota fiscal (NFS-e)" do cadastro)
+  do item de maior valor; sem isso, do catálogo da NFS-e em Parâmetros.
+- **Não informar IBS/CBS**: em Parâmetros → NFS-e, "IBS/CBS na NFS-e" = "Não informar" (e a
+  caixa "Informar IBS/CBS nesta nota" na emissão) omite o grupo, como no portal nacional. Só é
+  aceito até 31/12/2026; competência de 2027 sem o grupo é barrada.
+- **Apuração do IBS/CBS no Simples** (`regApIBSCBSSN` 1/2/3): fica salva nos parâmetros e só
+  entra no XML com a variável do servidor `NFSE_SN_NT009_HOM` / `NFSE_SN_NT009_PROD` = `1`,
+  quando a Sefin publicar o XSD da Release 4 (previsto ~24/12/2026). Antes disso a Sefin rejeitaria.
+- **IBS/CBS (reforma tributária)**: opcional em 2026 e obrigatório a partir da competência
+  01/01/2027, também no Simples. Cada serviço do catálogo guarda indicador da operação (cIndOp),
+  CST e cClassTrib (confirmar com o contador). Sem os
+  códigos, a emissão com competência de 2027 é barrada antes de ir à Sefin. O grupo sai nos dois
+  leiautes (homologação: CST/cClassTrib em `trib`; produção: em `trib/gIBSCBS`, com
+  `finNFSe`/`indDest` dentro do grupo). Campos da NT 009 ainda fora do XSD disponível
+  (`regApIBSCBSSN`, `cAtvSN`) não são enviados.
+- PIS/COFINS: para o Simples a DPS leva `CST 00` e `tpRetPisCofins 0`, igual ao Emissor Nacional.
+- Local da prestação e município emissor: escolha por UF e nome (lista do IBGE, guardada no aparelho).
+- **Busca de códigos**: cód. de tributação nacional, NBS, cIndOp e cClassTrib aceitam número ou
+  palavra e listam a base oficial (`src/modules/gestao/nfse/codigosData.ts`, carregada sob demanda),
+  gerada do Anexo B v1.01 (lista de serviços + NBS 2.0) e do Anexo VIII v1.02 (correlação
+  item × NBS × cIndOp × cClassTrib) do Portal da NFS-e. Escolhido o serviço/NBS, o sistema preenche
+  o que a correlação indica sem ambiguidade (CST = 3 primeiros dígitos da cClassTrib) e marca as
+  demais opções como "indicado p/ o serviço". Quando o portal publicar nova versão das planilhas,
+  é preciso regerar esse arquivo.
 
 ## Ainda não sincroniza
 
@@ -108,4 +156,4 @@ certificado A1 da empresa. Começa em **homologação** (produção restrita, se
 
 - `npm run dev` ou `executar.bat` abrem a plataforma em http://localhost:3040. A porta é
   diferente da do SPDA 10 (3020), para as duas rodarem juntas.
-- Testes: `npm test` (492 testes). Build: `npm run build`.
+- Testes: `npm test` (493 testes). Build: `npm run build`.

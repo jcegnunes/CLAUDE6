@@ -516,6 +516,14 @@ Banco — `supabase/modules/acessos.sql` (executar uma vez no SQL Editor, depois
 - A "Data de Validade da Calibração" deixou de ser obrigatória e não tem limite de data: aceita qualquer período
   (inclusive em branco). Os demais campos marcados com * continuam obrigatórios.
 
+## 10.0.95 (APK SPDA versionCode 80) — passo a passo da inspeção de aterramento só com Dados e Aterramento
+- Quando a OS marca a inspeção como **só aterramento** (`spdaInspectionType = aterramento`), o **passo a passo**
+  passa a ter apenas as etapas **Dados** (da edificação) → **Aterramento** → **Conclusão e laudo**, ocultando
+  **Captação**, **Descida** e **DPS**.
+- Na inspeção de **SPDA completo**, o passo a passo continua com todas as etapas.
+- A barra e o rodapé de etapas se ajustam automaticamente (numeração "etapa X de Y" conforme o tipo); o tipo é
+  resolvido pela OS vinculada (ou, na falta, pelo que está gravado na inspeção).
+
 ## 10.0.94 (APK SPDA versionCode 79) — opção "Outro" em cada subsistema (descrição livre + foto/croqui)
 - Em **Descida** e **Aterramento** foi incluída a opção **"Outro"**, igual à que já existia em **Captação**:
   ao marcar, aparece um **campo de descrição livre** para o tipo existente e o **registro fotográfico/croqui**

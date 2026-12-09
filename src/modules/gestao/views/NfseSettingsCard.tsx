@@ -7,14 +7,21 @@ import type { GestaoSettings, NfseServico, NfseSettings } from '../types';
 import {
   AMBIENTE_LABEL, loadNfseConfig, nfseSettings, removeNfseCertificate, saveNfseCertificate, saveNfseConfig, testNfseConnection, type NfseServerConfig
 } from '../nfse/service';
+import { MunicipioSelect } from './MunicipioSelect';
+import { NfseCodigos } from './NfseCodigos';
 import { Badge, btnDanger, btnIcon, btnPrimary, btnSecondary, cardCls, confirmAsk, Field, inputCls, notify, notifyError, NumberInput } from './ui';
 
-const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
+const ibsCbsOk = (x: NfseServico) => /^\d{6}$/.test(x.cIndOp || '') && /^\d{3}$/.test(x.cstIbsCbs || '') && /^\d{6}$/.test(x.cClassTrib || '');
+
+const fmtDate =(iso?: string) => (iso ? new Date(iso).toLocaleDateString('pt-BR') : '—');
 
 export const NfseSettingsCard: React.FC<{ s: GestaoSettings; setS: (fn: (prev: GestaoSettings) => GestaoSettings) => void }> = ({ s, setS }) => {
   const n = nfseSettings(s);
   const setN = (p: Partial<NfseSettings>) => setS(prev => ({ ...prev, nfse: { ...nfseSettings(prev), ...p } }));
-  const setServ = (id: string, p: Partial<NfseServico>) => setN({ servicos: n.servicos.map(x => (x.id === id ? { ...x, ...p } : x)) });
+  const setServ = (id: string, p: Partial<NfseServico>) => setS(prev => {
+    const cur = nfseSettings(prev);
+    return { ...prev, nfse: { ...cur, servicos: cur.servicos.map(x => (x.id === id ? { ...x, ...p } : x)) } };
+  });
   const isAdmin = host.currentUser()?.role === 'admin';
 
   return (
@@ -22,7 +29,7 @@ export const NfseSettingsCard: React.FC<{ s: GestaoSettings; setS: (fn: (prev: G
       <h3 className="font-bold text-sm mb-1">NFS-e — Nota Fiscal de Serviço (Padrão Nacional)</h3>
       <p className="text-xs text-slate-500 mb-3">Emissão direta na Sefin Nacional (a mesma base do Emissor Nacional), assinada com o certificado A1 da empresa. O CNPJ, telefone e e-mail do prestador vêm do bloco “Empresa”.</p>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Field label="Município emissor (IBGE)" hint="Brasília = 5300108"><input className={inputCls} inputMode="numeric" maxLength={7} value={n.cLocEmi} onChange={e => setN({ cLocEmi: e.target.value.replace(/\D/g, '') })} /></Field>
+        <Field label="Município emissor" className="col-span-2" hint={`IBGE ${n.cLocEmi || '—'}`}><MunicipioSelect value={n.cLocEmi} onChange={v => setN({ cLocEmi: v })} /></Field>
         <Field label="Inscrição municipal" hint="Opcional"><input className={inputCls} value={n.im || ''} onChange={e => setN({ im: e.target.value })} /></Field>
         <Field label="Simples Nacional">
           <select className={inputCls} value={n.opSimpNac} onChange={e => setN({ opSimpNac: Number(e.target.value) as 1 | 2 | 3 })}>
@@ -36,8 +43,24 @@ export const NfseSettingsCard: React.FC<{ s: GestaoSettings; setS: (fn: (prev: G
             </select>
           </Field>
         )}
+        <Field label="IBS/CBS na NFS-e" className="col-span-2" hint={n.ibsCbsInformar === false ? 'Até 31/12/2026 é opcional; a partir de 2027 a nota será barrada sem IBS/CBS.' : 'Usa os códigos de IBS/CBS de cada serviço do catálogo.'}>
+          <select className={inputCls} value={n.ibsCbsInformar === false ? 'nao' : 'sim'} onChange={e => setN({ ibsCbsInformar: e.target.value === 'sim' })}>
+            <option value="sim">Informar IBS/CBS</option>
+            <option value="nao">Não informar (opcional até 31/12/2026)</option>
+          </select>
+        </Field>
+        {n.opSimpNac !== 1 && (
+          <Field label="Apuração do IBS/CBS (Simples)" className="col-span-2" hint="Regime da NT 009; vai no XML quando a Sefin liberar o campo (Release 4).">
+            <select className={inputCls} value={n.regApIBSCBSSN || 1} onChange={e => setN({ regApIBSCBSSN: Number(e.target.value) as 1 | 2 | 3 })}>
+              <option value={1}>IBS e CBS apurados pelo Simples Nacional</option>
+              <option value={2}>CBS pelo Simples e IBS pelo regime regular</option>
+              <option value={3}>IBS e CBS pelo regime regular</option>
+            </select>
+          </Field>
+        )}
         {n.opSimpNac !== 1 && <Field label="% tributos (SN)" hint="Alíquota efetiva do Simples"><NumberInput step={0.01} min={0} value={n.pTotTribSN} onChange={v => setN({ pTotTribSN: v })} /></Field>}
         <Field label="Alíquota ISS % (retido)" hint="Usada quando o tomador retém"><NumberInput step={0.01} min={0} value={n.issAliq} onChange={v => setN({ issAliq: v })} /></Field>
+        <Field label="Servidor da NFS-e (Vercel)" className="col-span-2" hint="Endereço que a Vercel mostra ao publicar, ex.: https://jvm-nfse.vercel.app"><input className={inputCls} placeholder="https://....vercel.app" value={n.servidorUrl || ''} onChange={e => setN({ servidorUrl: e.target.value.trim() })} /></Field>
         <Field label="Informações complementares padrão" className="col-span-2"><input className={inputCls} value={n.infoPadrao || ''} onChange={e => setN({ infoPadrao: e.target.value })} /></Field>
       </div>
 
@@ -50,14 +73,20 @@ export const NfseSettingsCard: React.FC<{ s: GestaoSettings; setS: (fn: (prev: G
         <div className="space-y-2">
           {n.servicos.map(x => (
             <div key={x.id} className="grid grid-cols-12 gap-2 items-start border border-slate-100 rounded-xl p-2">
-              <input className={`${inputCls} col-span-12 sm:col-span-3`} placeholder="Nome (ex.: Inspeção SPDA)" value={x.nome} onChange={e => setServ(x.id, { nome: e.target.value })} />
-              <input className={`${inputCls} col-span-5 sm:col-span-2`} placeholder="Cód. trib. (6)" inputMode="numeric" maxLength={6} value={x.cTribNac} onChange={e => setServ(x.id, { cTribNac: e.target.value.replace(/\D/g, '') })} />
-              <input className={`${inputCls} col-span-5 sm:col-span-2`} placeholder="NBS (9)" inputMode="numeric" maxLength={9} value={x.cNBS || ''} onChange={e => setServ(x.id, { cNBS: e.target.value.replace(/\D/g, '') })} />
-              <button type="button" className={`${btnIcon} col-span-2 sm:col-span-1 sm:order-last justify-self-end`} title="Remover serviço" onClick={() => setN({ servicos: n.servicos.filter(y => y.id !== x.id) })}><Trash2 className="w-4 h-4" /></button>
-              <textarea rows={1} className={`${inputCls} col-span-12 sm:col-span-4`} placeholder="Descrição padrão do serviço na nota" value={x.descricao} onChange={e => setServ(x.id, { descricao: e.target.value })} />
+              <input className={`${inputCls} col-span-10 sm:col-span-4`} placeholder="Nome (ex.: Inspeção SPDA)" value={x.nome} onChange={e => setServ(x.id, { nome: e.target.value })} />
+              <span className="col-span-2 sm:col-span-1 self-center text-[11px] font-semibold text-slate-500" title="IBS/CBS (obrigatório a partir de 2027)">{ibsCbsOk(x) ? <Badge color="green">IBS ok</Badge> : <Badge color="amber">IBS 2027</Badge>}</span>
+              <textarea rows={1} className={`${inputCls} col-span-10 sm:col-span-6`} placeholder="Descrição padrão do serviço na nota" value={x.descricao} onChange={e => setServ(x.id, { descricao: e.target.value })} />
+              <button type="button" className={`${btnIcon} col-span-2 sm:col-span-1 justify-self-end`} title="Remover serviço" onClick={() => setN({ servicos: n.servicos.filter(y => y.id !== x.id) })}><Trash2 className="w-4 h-4" /></button>
+              <NfseCodigos className="col-span-12" value={x} onChange={p => setServ(x.id, p)} />
             </div>
           ))}
         </div>
+        <p className="text-[11px] text-slate-500 mt-2">
+          Digite o número ou uma palavra (ex.: “laudo”, “manutenção”, “1709”) para buscar na tabela oficial da NFS-e. Ao escolher o serviço e o NBS, o sistema preenche o indicador da operação e a classificação tributária
+          que a tabela de correlação oficial (Anexo VIII) indica; quando há mais de uma opção, elas aparecem marcadas como “indicado p/ o serviço”.
+          IBS/CBS: opcional em 2026 e <b>obrigatório a partir de 01/01/2027</b>, também no Simples. Vale confirmar com o contador —
+          {' '}<a className="text-blue-600 hover:underline" href="https://dfe-portal.svrs.rs.gov.br/DFE/ClassificacaoTributaria" target="_blank" rel="noreferrer">tabela CST/cClassTrib</a>.
+        </p>
         <p className="text-[11px] text-slate-400 mt-2">Estes dados são salvos com o botão “Salvar” no topo da página.</p>
       </div>
 

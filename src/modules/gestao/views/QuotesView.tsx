@@ -1,6 +1,8 @@
 /** Orçamentos / propostas comerciais. */
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Copy, FileDown, FileSpreadsheet, FileText, Pencil, Plus, Send, Trash2, XCircle, Paperclip, UserPlus } from 'lucide-react';
+import { CheckCircle2, Copy, FileDown, FileSpreadsheet, FileText, Pencil, Plus, Send, Trash2, XCircle, Paperclip, UserPlus, ReceiptText } from 'lucide-react';
+import { NfseEmitDialog } from './NfseView';
+import { draftForQuote, nfseOfQuote, type EmissionDraft } from '../nfse/service';
 import { PurchaseOrderSection } from './PurchaseOrderSection';
 import { active, approveQuote, clientName, duplicateQuote, newQuoteDraft, quoteSale, removeRecord, saveQuote, setQuoteStatus, sheetForQuote } from '../repository';
 import { SheetEditor } from './PricingSheetView';
@@ -23,6 +25,8 @@ export const QuotesView: React.FC = () => {
   const [status, setStatus] = useState('');
   const [editing, setEditing] = useState<Partial<Quote> | null>(null);
   const [sheetEditing, setSheetEditing] = useState<PricingSheet | null>(null);
+  const [nfse, setNfse] = useState<EmissionDraft | null>(null);
+  const emitir = async (x: Quote) => { const d = await quoteNfseDraft(x); if (d) setNfse(d); };
   /** Orçamento gerado pela planilha de precificação: editar abre a planilha. */
   const edit = (x: Quote) => { const sh = sheetForQuote(x.id); if (sh) setSheetEditing(sh); else setEditing(x); };
   const quotes = active('quotes').slice().sort((a, b) => b.numero.localeCompare(a.numero));
@@ -87,6 +91,7 @@ export const QuotesView: React.FC = () => {
                 <td className={`${tdCls} text-right whitespace-nowrap`}>
                   <button type="button" className={btnIcon} title="PDF" onClick={() => openPdf(quotePdf(x), `${x.numero}.pdf`)}><FileDown className="w-4 h-4" /></button>
                   <button type="button" className={btnIcon} title={sheetForQuote(x.id) ? 'Editar na planilha de precificação' : 'Editar'} onClick={() => edit(x)}>{sheetForQuote(x.id) ? <FileSpreadsheet className="w-4 h-4 text-emerald-700" /> : <Pencil className="w-4 h-4" />}</button>
+                  {podeEmitir(x) && <button type="button" className={btnIcon} title={nfseLabel(x) || 'Emitir NFS-e deste orçamento'} onClick={() => emitir(x)}><ReceiptText className={`w-4 h-4 ${nfseLabel(x) ? 'text-emerald-600' : ''}`} /></button>}
                   <button type="button" className={btnIcon} title="Duplicar" onClick={() => { duplicateQuote(x); notify('Orçamento duplicado.'); }}><Copy className="w-4 h-4" /></button>
                   {x.status === 'rascunho' && <button type="button" className={btnIcon} title="Marcar como enviado" onClick={() => { setQuoteStatus(x, 'enviado'); notify('Marcado como enviado.'); }}><Send className="w-4 h-4" /></button>}
                   {['rascunho', 'enviado'].includes(x.status) && <>
@@ -102,13 +107,26 @@ export const QuotesView: React.FC = () => {
         </Table>
       )}
 
-      {editing && <QuoteEditor initial={editing} onClose={() => setEditing(null)} onApprove={x => { setEditing(null); approve(x); }} onOpenSheet={sh => { setEditing(null); setSheetEditing(sh); }} />}
+      {editing && <QuoteEditor initial={editing} onClose={() => setEditing(null)} onApprove={x => { setEditing(null); approve(x); }} onOpenSheet={sh => { setEditing(null); setSheetEditing(sh); }} onEmitNfse={emitir} />}
+      {nfse && <NfseEmitDialog initial={nfse} onClose={() => setNfse(null)} />}
       {sheetEditing && <SheetEditor initial={sheetEditing} onClose={() => setSheetEditing(null)} onOpenQuote={qq => { setSheetEditing(null); setEditing(qq); }} />}
     </div>
   );
 };
 
-const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onApprove: (q: Quote) => void; onOpenSheet: (s: PricingSheet) => void }> = ({ initial, onClose, onApprove, onOpenSheet }) => {
+/** Orçamento recusado ou cancelado não gera nota. */
+const podeEmitir = (x: Quote) => x.status !== 'recusado' && x.status !== 'cancelado';
+const nfseLabel = (x: Quote) => { const ns = nfseOfQuote(x.id); return ns.length ? 'NFS-e já emitida: ' + ns.map(n => (n.numero || 'pendente') + (n.ambiente === 2 ? ' (homologação)' : '')).join(', ') : ''; };
+
+/** Rascunho da NFS-e do orçamento; se já houver nota dele, pergunta antes. */
+async function quoteNfseDraft(x: Quote): Promise<EmissionDraft | null> {
+  const ja = nfseOfQuote(x.id).filter(n => n.status !== 'cancelada');
+  if (ja.length && !(await confirmAsk('Este orçamento já tem NFS-e. Emitir outra?', { detail: nfseLabel(x) + '. Use só para outra parcela ou etapa do serviço.', okLabel: 'Emitir outra' }))) return null;
+  if (x.status !== 'aprovado' && !(await confirmAsk('Orçamento ainda não aprovado. Emitir a NFS-e mesmo assim?', { detail: 'Aprovar antes liga a nota à obra e às parcelas a receber.', okLabel: 'Continuar' }))) return null;
+  return draftForQuote(x);
+}
+
+const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onApprove: (q: Quote) => void; onOpenSheet: (s: PricingSheet) => void; onEmitNfse: (q: Quote) => void }> = ({ initial, onClose, onApprove, onOpenSheet, onEmitNfse }) => {
   const [q, setQ] = useState<Partial<Quote>>(initial);
   const set = (p: Partial<Quote>) => setQ(prev => ({ ...prev, ...p }));
   const obra = q.id ? quoteSale(q) : undefined;
@@ -133,6 +151,7 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
       footer={<>
         <button type="button" className={btnSecondary} onClick={onClose}>Fechar</button>
         {q.id && <button type="button" className={btnSecondary} onClick={() => openPdf(quotePdf(q as Quote), `${q.numero}.pdf`)}><FileDown className="w-4 h-4" /> PDF</button>}
+        {q.id && podeEmitir(q as Quote) && <button type="button" className={btnSecondary} title={nfseLabel(q as Quote) || undefined} onClick={() => { const s = save(); if (s) onEmitNfse(s); }}><ReceiptText className="w-4 h-4" /> Emitir NFS-e</button>}
         <button type="button" className={btnPrimary} onClick={save}>Salvar</button>
         {q.status !== 'aprovado' && q.status !== 'recusado' && <button type="button" className={btnSuccess} onClick={() => { const s = save(); if (s) onApprove(s); }}><CheckCircle2 className="w-4 h-4" /> Salvar e aprovar</button>}
       </>}>

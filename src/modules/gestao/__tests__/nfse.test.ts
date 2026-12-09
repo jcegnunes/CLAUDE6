@@ -35,6 +35,9 @@ const base = (over: Partial<DpsInput> = {}): DpsInput => ({
   ...over
 });
 
+const IB = { cIndOp: '100301', cst: '000', cClassTrib: '000001' };
+const VPC = { vServ: 1500, tribISSQN: 1 as const, tpRetISSQN: 1 as const, pTotTribSN: 6, pisCofins: { cst: '00', tpRet: 0 } };
+
 describe('NFS-e Nacional: DPS', () => {
   it('monta o Id com município, tipo, inscrição, série e número', () => {
     const id = dpsId('5300108', CNPJ, '1', 15);
@@ -84,6 +87,29 @@ describe('NFS-e Nacional: DPS', () => {
     expect(isCpf('123.456.789-00')).toBe(false);
   });
 
+  it('IBS/CBS e PIS/COFINS nos dois leiautes', () => {
+    const ib = { cIndOp: '100301', cst: '000', cClassTrib: '000001' };
+    const v = { vServ: 1500, tribISSQN: 1 as const, tpRetISSQN: 1 as const, pTotTribSN: 6, pisCofins: { cst: '00', tpRet: 0 } };
+    const hom = buildDpsXml(base({ ibsCbs: ib, valores: v })).xml;
+    expect(hom).toContain('</tribMun><tribFed><piscofins><CST>00</CST><tpRetPisCofins>0</tpRetPisCofins></piscofins></tribFed><totTrib>');
+    expect(hom).toContain('</valores><IBSCBS><indFinal>0</indFinal><cIndOp>100301</cIndOp><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS>');
+    const prod = buildDpsXml(base({ layout: '20260209', tpAmb: 1, ibsCbs: { ...ib, indFinal: 1 }, valores: v })).xml;
+    expect(prod).toContain('<IBSCBS><finNFSe>0</finNFSe><indFinal>1</indFinal><cIndOp>100301</cIndOp><indDest>0</indDest><valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores></IBSCBS>');
+  });
+
+  it('regime do IBS/CBS no Simples (NT 009) só vai no XML quando ligado', () => {
+    const prest = { ...base().prest, regApIBSCBSSN: 2 as const };
+    expect(buildDpsXml(base({ prest })).xml).not.toContain('regApIBSCBSSN');
+    expect(buildDpsXml(base({ prest, camposSnNt009: true })).xml).toContain('<regApTribSN>1</regApTribSN><regApIBSCBSSN>2</regApIBSCBSSN><regEspTrib>0</regEspTrib>');
+    expect(buildDpsXml(base({ prest: { ...prest, opSimpNac: 1 }, camposSnNt009: true })).xml).not.toContain('regApIBSCBSSN');
+  });
+
+  it('IBS/CBS: obrigatório a partir de 2027 e com códigos válidos', () => {
+    expect(validateDps(base({ dCompet: '2027-01-04' })).join(' ')).toMatch(/2027 a NFS-e exige IBS\/CBS/);
+    expect(validateDps(base({ dCompet: '2027-01-04', ibsCbs: { cIndOp: '100301', cst: '000', cClassTrib: '000001' } }))).toEqual([]);
+    expect(validateDps(base({ ibsCbs: { cIndOp: '1003', cst: '0', cClassTrib: 'x' } })).length).toBe(3);
+  });
+
   it('escapa como a forma canônica', () => {
     expect(xmlEscape('a & b > c < d "e"')).toBe('a &amp; b &gt; c &lt; d "e"');
   });
@@ -126,7 +152,9 @@ describe('NFS-e Nacional: certificado e assinatura', () => {
       if (dump) {
         mkdirSync(dump, { recursive: true });
         writeFileSync(`${dump}/dps-hom-${alg}.xml`, signed);
-        const prod = buildDpsXml(base({ layout: '20260209', tpAmb: 1 }));
+        const homIb = buildDpsXml(base({ ibsCbs: IB, valores: VPC }));
+        writeFileSync(`${dump}/dps-homib-${alg}.xml`, await signXml(homIb.xml, homIb.id, { pkcs8: m.pkcs8, certB64: m.certB64, alg }));
+        const prod = buildDpsXml(base({ layout: '20260209', tpAmb: 1, ibsCbs: IB, valores: VPC }));
         writeFileSync(`${dump}/dps-prod-${alg}.xml`, await signXml(prod.xml, prod.id, { pkcs8: m.pkcs8, certB64: m.certB64, alg }));
         const c = buildCancelXml({ tpAmb: 2, verAplic: 'JVM', dhEvento: '2026-12-07T13:00:00Z', autorDoc: CNPJ, chNFSe: '53001082211222333000181000000000000126120000000157', cMotivo: 1, xMotivo: 'Erro no valor do serviço' });
         writeFileSync(`${dump}/cancel-${alg}.xml`, await signXml(c.xml, c.id, { pkcs8: m.pkcs8, certB64: m.certB64, alg }));
@@ -137,5 +165,13 @@ describe('NFS-e Nacional: certificado e assinatura', () => {
   it('gzip + base64 ida e volta', async () => {
     const b64 = await gzipB64('<DPS>ção</DPS>');
     expect(await gunzipB64(b64)).toBe('<DPS>ção</DPS>');
+  });
+});
+
+describe('NFS-e Nacional: chave alfanumérica (NT 009)', () => {
+  it('lê a chave com letras do XML autorizado', () => {
+    const ch = '530010822298945000001040000000000001261200001DT3L5';
+    const xml = `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02"><infNFSe Id="NFS${ch}"><nNFSe>1</nNFSe></infNFSe></NFSe>`;
+    expect(readNfse(xml).chave).toBe(ch);
   });
 });

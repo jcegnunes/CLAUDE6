@@ -11,10 +11,10 @@ import {
 } from '../../../../supabase/functions/_shared/nfse/dps.ts';
 import { gunzipB64 } from '../../../../supabase/functions/_shared/nfse/xmldsig.ts';
 import { batch } from '../store';
-import { active, getCollection, getSettings, host, upsertRecord } from '../repository';
-import { round2, todayIso } from '../rules';
+import { active, getCollection, getSettings, host, removeRecord, upsertRecord } from '../repository';
+import { docTotals, lineTotal, round2, todayIso } from '../rules';
 import { invoiceLabel, saveInvoice } from '../conciliacao/repo';
-import type { GClient, GestaoSettings, Invoice, NfseNote, NfseSettings } from '../types';
+import type { GClient, GestaoSettings, Invoice, NfseNote, NfseServico, NfseSettings, Quote } from '../types';
 
 export { validateDps, isCnpj, isCpf, onlyDigits, gunzipB64 };
 export type { DpsDados, NfseAmbiente };
@@ -88,13 +88,39 @@ export async function saveNfseCertificate(file: File, password: string, cnpjEmpr
 
 export const removeNfseCertificate = () => rpc<NfseServerConfig>('jvm_gestao_nfse_remover_certificado');
 
+/** Endereço do servidor Node.js (Vercel); sem ele, tenta a Edge Function do Supabase. */
+export function nfseServerUrl(s: GestaoSettings = getSettings()): string {
+  const u = (nfseSettings(s).servidorUrl || '').trim().replace(/\/+$/, '');
+  if (!u) return '';
+  return /\/api\/nfse$/.test(u) ? u : `${u}/api/nfse`;
+}
+
+async function callServer<T>(url: string, body: Record<string, unknown>): Promise<T> {
+  const { data: sess } = await SupabaseService.getClient().auth.getSession();
+  const token = sess.session?.access_token;
+  if (!token) throw new Error('Sessão expirada: entre de novo no JVM.');
+  let res: Response;
+  try {
+    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  } catch {
+    throw new Error(`Sem resposta do servidor da NFS-e (${url}). Confira o endereço em Parâmetros → NFS-e.`);
+  }
+  const text = await res.text();
+  let d: any = null; // eslint-disable-line @typescript-eslint/no-explicit-any
+  try { d = JSON.parse(text); } catch { throw new Error(`Servidor da NFS-e respondeu ${res.status}: ${text.slice(0, 200)}`); }
+  if (d?.error) throw new Error(d.error);
+  return d as T;
+}
+
 async function callFunction<T>(body: Record<string, unknown>): Promise<T> {
   if (!online()) throw new Error('A NFS-e exige internet.');
+  const server = nfseServerUrl();
+  if (server) return callServer<T>(server, body);
   const { data, error } = await SupabaseService.getClient().functions.invoke(NFSE_FUNCTION, { body });
   if (error) {
     const msg = String(error.message || '');
     if (/not found|404|Failed to send|FunctionsFetchError|FunctionsRelayError/i.test(msg)) {
-      throw new Error('O servidor ainda não tem a função "nfse-nacional" (veja MUDANCAS_V11.md, "NFS-e").');
+      throw new Error('Informe o endereço do servidor da NFS-e (Vercel) em Parâmetros → NFS-e (veja MUDANCAS_V11.md, "NFS-e").');
     }
     throw new Error(msg || 'Falha ao falar com o servidor da NFS-e.');
   }
@@ -128,6 +154,7 @@ export interface EmitResult {
 export interface EmissionDraft {
   clientId?: string;
   saleId?: string;
+  quoteId?: string;
   entryId?: string;
   dCompet: string;
   tomador: { doc: string; nome: string; email?: string; fone?: string };
@@ -141,20 +168,38 @@ export interface EmissionDraft {
   desconto: number;
   issRetido: boolean;
   pAliq: number;
+  /** IBS/CBS (vêm do serviço do catálogo; obrigatórios a partir de 2027) */
+  cIndOp?: string;
+  cstIbsCbs?: string;
+  cClassTrib?: string;
+  /** operação de uso ou consumo pessoal do tomador (art. 57 da LC 214) */
+  indFinal?: boolean;
+  /** informar o grupo IBS/CBS nesta nota (como o "Não informar" do Emissor Nacional, só até 2026) */
+  informarIbsCbs?: boolean;
 }
+
+/** Copia os códigos do serviço do catálogo para o rascunho. */
+export const servicoCodes = (s?: NfseServico) => ({
+  cTribNac: s?.cTribNac || '', cNBS: s?.cNBS, cIndOp: s?.cIndOp || '', cstIbsCbs: s?.cstIbsCbs || '', cClassTrib: s?.cClassTrib || ''
+});
 
 export function draftToDados(d: EmissionDraft, s: GestaoSettings = getSettings()): DpsDados {
   const n = nfseSettings(s);
   return {
     dCompet: d.dCompet,
-    prest: { doc: onlyDigits(s.empresa.documento), im: n.im, fone: s.empresa.telefone, email: s.empresa.email, opSimpNac: n.opSimpNac, regApTribSN: n.regApTribSN, regEspTrib: n.regEspTrib },
+    prest: { doc: onlyDigits(s.empresa.documento), im: n.im, fone: s.empresa.telefone, email: s.empresa.email, opSimpNac: n.opSimpNac, regApTribSN: n.regApTribSN, regApIBSCBSSN: n.opSimpNac === 1 ? undefined : n.regApIBSCBSSN || 1, regEspTrib: n.regEspTrib },
     toma: { doc: d.tomador.doc, nome: d.tomador.nome, email: d.tomador.email, fone: d.tomador.fone },
     serv: { cLocPrestacao: d.cLocPrestacao, cTribNac: d.cTribNac, cNBS: d.cNBS, xDescServ: d.descricao, xInfComp: d.infoCompl },
     valores: {
       vServ: round2(d.valorServico), vDescIncond: d.desconto > 0 ? round2(d.desconto) : undefined,
       tribISSQN: 1, tpRetISSQN: d.issRetido ? 2 : 1, pAliq: d.issRetido ? d.pAliq : undefined,
-      pTotTribSN: n.opSimpNac === 1 ? undefined : n.pTotTribSN
-    }
+      pTotTribSN: n.opSimpNac === 1 ? undefined : n.pTotTribSN,
+      // igual ao Emissor Nacional para o Simples: PIS/COFINS CST 00, não retidos
+      pisCofins: n.opSimpNac === 1 ? undefined : { cst: '00', tpRet: 0 }
+    },
+    ibsCbs: d.informarIbsCbs !== false && (d.cIndOp || d.cstIbsCbs || d.cClassTrib)
+      ? { cIndOp: d.cIndOp || '', cst: d.cstIbsCbs || '', cClassTrib: d.cClassTrib || '', indFinal: d.indFinal ? 1 : 0 }
+      : undefined
   };
 }
 
@@ -180,11 +225,59 @@ export function draftFor(opts: { client?: GClient; saleId?: string; entryId?: st
   return {
     clientId: c?.id, saleId: opts.saleId, entryId: opts.entryId, dCompet: todayIso(),
     tomador: { doc: onlyDigits(c?.documento), nome: c?.razaoSocial || c?.nomeFantasia || '', email: c?.email, fone: c?.telefone },
-    cLocPrestacao: n.cLocEmi, servicoId: serv?.id, cTribNac: serv?.cTribNac || '', cNBS: serv?.cNBS,
+    cLocPrestacao: n.cLocEmi, servicoId: serv?.id, ...servicoCodes(serv),
     descricao: [serv?.descricao, opts.descricao].filter(Boolean).join('\n'), infoCompl: n.infoPadrao || '',
-    valorServico: round2(opts.valor || 0), desconto: 0, issRetido: false, pAliq: n.issAliq
+    valorServico: round2(opts.valor || 0), desconto: 0, issRetido: false, pAliq: n.issAliq,
+    informarIbsCbs: n.ibsCbsInformar !== false
   };
 }
+
+const semAcento = (t: string) => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/** Serviço do catálogo da NFS-e que mais combina com o texto do orçamento (nome do serviço citado); senão o primeiro. */
+export function servicoParaTexto(texto: string, servicos: NfseServico[]): NfseServico | undefined {
+  const t = semAcento(texto);
+  const pontos = (s: NfseServico) => semAcento(s.nome).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && t.includes(w)).length;
+  let melhor = servicos[0];
+  let max = 0;
+  for (const s of servicos) { const p = pontos(s); if (p > max) { max = p; melhor = s; } }
+  return melhor;
+}
+
+const qtdBr = (n: number) => (Number(n) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+
+/**
+ * Rascunho da NFS-e a partir de um orçamento: tomador = cliente, valor = total
+ * (com o desconto), descrição = serviço do catálogo + título + itens, e o nº do
+ * orçamento / pedido de compra nas informações complementares. Só falta conferir.
+ */
+export function draftForQuote(q: Quote, client: GClient | undefined = host.findClient(q.clientId), s: GestaoSettings = getSettings()): EmissionDraft {
+  const n = nfseSettings(s);
+  const t = docTotals(q.lines, q.descontoValor);
+  // 1º: códigos cadastrados no serviço (Precificação) do item de maior valor; senão o catálogo da NFS-e
+  const cad = q.lines.map(l => ({ v: lineTotal(l), sv: l.serviceId ? active('services').find(x => x.id === l.serviceId) : undefined }))
+    .filter(x => x.sv?.nfse?.cTribNac).sort((a, b) => b.v - a.v)[0]?.sv;
+  const texto = [q.titulo, ...q.lines.map(l => l.descricao)].join(' ');
+  const serv = cad ? undefined : servicoParaTexto(texto, n.servicos);
+  // texto do catálogo só entra se o serviço foi citado no orçamento (senão descreveria outro serviço)
+  const palavras = semAcento(serv?.nome || '').split(/[^a-z0-9]+/).filter(w => w.length >= 4);
+  const citado = palavras.length > 0 && palavras.every(w => semAcento(texto).includes(w));
+  const codes = cad ? servicoCodes({ id: '', nome: cad.nome, descricao: '', ...cad.nfse! }) : servicoCodes(serv);
+  const itens = q.lines.map(l => `- ${qtdBr(l.quantidade)} ${l.unidade || 'un'} ${l.descricao}`);
+  const base = draftFor({ client, saleId: q.saleId }, s);
+  const refs = [`Orçamento ${q.numero}`, q.pedido?.numero && `Pedido de compra ${q.pedido.numero}`, q.pedido?.referencias].filter(Boolean).join(' · ');
+  return {
+    ...base,
+    quoteId: q.id,
+    servicoId: serv?.id, ...codes,
+    descricao: [citado ? serv?.descricao : '', q.titulo, ...itens].filter(Boolean).join('\n'),
+    infoCompl: [refs, n.infoPadrao].filter(Boolean).join('\n'),
+    // valor bruto dos itens; o desconto do orçamento vai como desconto incondicionado
+    valorServico: t.subtotal, desconto: t.desconto
+  };
+}
+
+export const nfseOfQuote = (quoteId: string) => active('nfse').filter(n => n.quoteId === quoteId && n.status !== 'rejeitada');
 
 /**
  * Emite e registra o resultado. Autorizada em PRODUÇÃO também vira nota na
@@ -196,25 +289,37 @@ export async function emitNfse(d: EmissionDraft): Promise<NfseNote> {
   const errs = validateDraft(d, s);
   if (errs.length) throw new Error(errs.join('\n'));
   const r = await callFunction<EmitResult>({ action: 'emitir', dados: draftToDados(d, s), cLocEmi: nfseSettings(s).cLocEmi });
+  // rejeitada não vira registro: o erro aparece só na janela de emissão
+  if (r.status === 'rejeitada' || r.status === 'nao_encontrada') return transientNote(r, d);
   return recordResult(r, d);
 }
 
-function recordResult(r: EmitResult, d: EmissionDraft, prev?: NfseNote): NfseNote {
+function noteFields(r: EmitResult, d: EmissionDraft, prev?: NfseNote): Partial<NfseNote> {
   const net = draftNet(d);
-  let note!: NfseNote;
-  batch(() => {
-    note = upsertRecord('nfse', {
+  return {
       ...(prev || {}),
       ambiente: r.ambiente, status: r.status === 'nao_encontrada' ? 'rejeitada' : r.status,
       serie: r.serie ?? prev?.serie ?? '', nDPS: r.nDPS ?? prev?.nDPS ?? 0, idDps: r.idDps || prev?.idDps || '',
       chave: r.chave || prev?.chave, numero: r.numero || prev?.numero, codigoVerificacao: r.codigoVerificacao || prev?.codigoVerificacao,
       dataEmissao: r.dataEmissao || prev?.dataEmissao || todayIso(), dCompet: d.dCompet,
-      clientId: d.clientId, saleId: d.saleId, entryId: d.entryId,
+      clientId: d.clientId, saleId: d.saleId, quoteId: d.quoteId, entryId: d.entryId,
       tomadorDoc: onlyDigits(d.tomador.doc), tomadorNome: d.tomador.nome, cTribNac: onlyDigits(d.cTribNac), descricao: d.descricao,
       valorServico: round2(d.valorServico), desconto: round2(d.desconto || 0), issRetido: d.issRetido, pAliq: d.issRetido ? d.pAliq : undefined,
       valorLiquido: net.liquido, erros: r.erros?.length ? r.erros : undefined, alertas: r.alertas?.length ? r.alertas : undefined,
       nfseXmlGz: r.nfseXmlGz || prev?.nfseXmlGz
-    } as Partial<NfseNote>);
+  } as Partial<NfseNote>;
+}
+
+/** Resultado sem gravar (rejeição): só para mostrar na tela. */
+function transientNote(r: EmitResult, d: EmissionDraft, prev?: NfseNote): NfseNote {
+  const now = new Date().toISOString();
+  return { id: '', companyId: '', createdAt: now, updatedAt: now, ...noteFields(r, d, prev), status: 'rejeitada' } as NfseNote;
+}
+
+function recordResult(r: EmitResult, d: EmissionDraft, prev?: NfseNote): NfseNote {
+  let note!: NfseNote;
+  batch(() => {
+    note = upsertRecord('nfse', noteFields(r, d, prev));
     if (note.status === 'autorizada' && note.ambiente === 1 && !note.invoiceId) {
       const inv = saveInvoice({
         numero: note.numero || '', numeroDps: String(note.nDPS), dataEmissao: note.dataEmissao, tomadorDoc: note.tomadorDoc, tomadorNome: note.tomadorNome,
@@ -229,15 +334,17 @@ function recordResult(r: EmitResult, d: EmissionDraft, prev?: NfseNote): NfseNot
 }
 
 const draftOf = (n: NfseNote): EmissionDraft => ({
-  clientId: n.clientId, saleId: n.saleId, entryId: n.entryId, dCompet: n.dCompet, tomador: { doc: n.tomadorDoc, nome: n.tomadorNome },
+  clientId: n.clientId, saleId: n.saleId, quoteId: n.quoteId, entryId: n.entryId, dCompet: n.dCompet, tomador: { doc: n.tomadorDoc, nome: n.tomadorNome },
   cLocPrestacao: '', cTribNac: n.cTribNac, descricao: n.descricao, valorServico: n.valorServico, desconto: n.desconto, issRetido: n.issRetido, pAliq: n.pAliq || 0
 });
 
 /** Confere na Sefin uma emissão pendente (sem resposta) ou atualiza uma autorizada. */
 export async function refreshNfse(n: NfseNote): Promise<NfseNote> {
   const r = await callFunction<EmitResult>({ action: 'consultar', ambiente: n.ambiente, chave: n.chave, idDps: n.chave ? undefined : n.idDps });
-  if (r.status === 'nao_encontrada') {
-    return upsertRecord('nfse', { ...n, status: 'rejeitada', erros: [{ codigo: '404', descricao: 'A Sefin não registrou esta DPS (nenhuma nota foi gerada). Emita de novo.' }] });
+  if (r.status === 'nao_encontrada' || r.status === 'rejeitada') {
+    // a Sefin não registrou a DPS: o registro "sem resposta" sai da lista
+    removeRecord('nfse', n.id);
+    return transientNote({ ...r, erros: [{ codigo: '404', descricao: 'A Sefin não registrou esta DPS (nenhuma nota foi gerada). Emita de novo.' }] }, draftOf(n), n);
   }
   if (n.status === 'cancelada') return n;
   return recordResult({ ...r, serie: n.serie, nDPS: n.nDPS, idDps: n.idDps }, draftOf(n), n);
@@ -263,7 +370,14 @@ export async function cancelNfse(n: NfseNote, cMotivo: 1 | 2 | 9, xMotivo: strin
   return out;
 }
 
-export const nfseNotes = () => active('nfse').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+/** Remove tentativas rejeitadas gravadas por versões anteriores. */
+export function purgeRejectedNfse(): number {
+  const rej = active('nfse').filter(n => n.status === 'rejeitada');
+  if (rej.length) batch(() => rej.forEach(n => removeRecord('nfse', n.id)));
+  return rej.length;
+}
+
+export const nfseNotes = () => active('nfse').filter(n => n.status !== 'rejeitada').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 export const nfseOfEntry = (entryId: string) => active('nfse').filter(n => n.entryId === entryId && n.status !== 'rejeitada');
 
 export async function downloadNfseXml(n: NfseNote): Promise<void> {

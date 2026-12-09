@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, ListChecks, Save, X } from 'lucide-react';
-import { getInspection } from '../repository';
+import { getInspection, withOsData } from '../repository';
 import { navigateTo, openInspectionOnNextVisit } from './navigation';
 import { preselectInspection } from './InspectionPicker';
 import { btnPrimary, btnSecondary } from './ui';
@@ -21,6 +21,20 @@ export const GUIDED_STEPS: Array<{ id: GuidedStep; label: string; view: string }
   { id: 'dps', label: 'DPS', view: 'spda_dps' },
   { id: 'laudo', label: 'Conclusão e laudo', view: 'spda' }
 ];
+
+/** Etapas da inspeção só de aterramento: dados da edificação, aterramento e conclusão/laudo. */
+const ATERRAMENTO_STEP_IDS: GuidedStep[] = ['dados', 'aterramento', 'laudo'];
+
+/** Etapas do passo a passo conforme o tipo de inspeção (herdado da OS). Aterramento oculta captação, descida e DPS. */
+export function guidedStepsFor(type?: 'spda' | 'aterramento'): Array<{ id: GuidedStep; label: string; view: string }> {
+  return type === 'aterramento' ? GUIDED_STEPS.filter(s => ATERRAMENTO_STEP_IDS.includes(s.id)) : GUIDED_STEPS;
+}
+
+/** Etapas do passo a passo de uma inspeção (tipo resolvido pela OS vinculada, senão o da inspeção). */
+function stepsForInspection(inspectionId: string) {
+  const v = getInspection(inspectionId);
+  return guidedStepsFor(v ? withOsData(v).inspectionType : undefined);
+}
 
 const KEY = 'jvm_spda_guided';
 const EVT = 'jvm-guided';
@@ -75,12 +89,13 @@ type NavProps = {
 
 /** Navegação entre etapas (compartilhada pela barra do topo e pelo rodapé). */
 function useGuidedNav({ inspectionId, current, onEditorTab, beforeLeave, blockedMsg, onFinish }: NavProps) {
-  const idx = GUIDED_STEPS.findIndex(s => s.id === current);
+  const steps = stepsForInspection(inspectionId);
+  const idx = steps.findIndex(s => s.id === current);
   const go = (step: GuidedStep) => {
     if (blockedMsg) { void notify(blockedMsg); return; }
     beforeLeave?.();
     const s = GUIDED_STEPS.find(x => x.id === step)!;
-    const sameEditor = s.view === 'spda' && GUIDED_STEPS[idx].view === 'spda';
+    const sameEditor = s.view === 'spda' && steps[idx]?.view === 'spda';
     goGuidedStep(step, inspectionId, sameEditor ? onEditorTab : undefined);
   };
   // Salvar (última etapa): grava, encerra o passo a passo e segue (relatório simplificado)
@@ -90,7 +105,7 @@ function useGuidedNav({ inspectionId, current, onEditorTab, beforeLeave, blocked
     stopGuided();
     onFinish?.();
   };
-  return { idx, prev: GUIDED_STEPS[idx - 1], next: GUIDED_STEPS[idx + 1], go, finish };
+  return { steps, idx, prev: steps[idx - 1], next: steps[idx + 1], go, finish };
 }
 
 /**
@@ -98,10 +113,11 @@ function useGuidedNav({ inspectionId, current, onEditorTab, beforeLeave, blocked
  * no fim da página (não é preciso subir até a barra do topo).
  */
 export const GuidedFooter: React.FC<NavProps> = props => {
-  const { idx, prev, next, go, finish } = useGuidedNav(props);
+  const { steps, idx, prev, next, go, finish } = useGuidedNav(props);
+  if (idx < 0) return null;
   return (
     <nav className="rounded-2xl border border-blue-200 bg-blue-50 p-3 space-y-2" aria-label="Avançar no passo a passo">
-      <p className="text-[11px] font-bold text-blue-900 text-center">Etapa {idx + 1} de {GUIDED_STEPS.length}: {GUIDED_STEPS[idx].label}</p>
+      <p className="text-[11px] font-bold text-blue-900 text-center">Etapa {idx + 1} de {steps.length}: {steps[idx].label}</p>
       <div className="grid grid-cols-2 gap-2">
         {prev
           ? <button type="button" className={`${btnSecondary} justify-center !py-3`} onClick={() => go(prev.id)}><ArrowLeft className="w-4 h-4" /> Voltar: {prev.label}</button>
@@ -120,20 +136,21 @@ export const GuidedFooter: React.FC<NavProps> = props => {
  */
 export const GuidedBar: React.FC<NavProps & { number?: string }> = props => {
   const { number } = props;
-  const { idx, prev, next, go, finish } = useGuidedNav(props);
+  const { steps, idx, prev, next, go, finish } = useGuidedNav(props);
+  if (idx < 0) return null;
   return (
     <div className="rounded-2xl border border-blue-200 bg-blue-50 p-3 space-y-2" role="navigation" aria-label="Passo a passo da inspeção">
       <div className="flex flex-wrap items-center gap-2">
         <ListChecks className="w-4 h-4 text-blue-700" />
         <p className="text-xs font-bold text-blue-900 flex-1 min-w-[180px]">
-          Passo a passo da inspeção {number || ''} — etapa {idx + 1} de {GUIDED_STEPS.length}: {GUIDED_STEPS[idx].label}
+          Passo a passo da inspeção {number || ''} — etapa {idx + 1} de {steps.length}: {steps[idx].label}
         </p>
         <button type="button" className="text-[11px] text-blue-700 hover:underline inline-flex items-center gap-1" onClick={stopGuided}>
           <X className="w-3 h-3" /> Sair do passo a passo
         </button>
       </div>
       <ol className="flex flex-wrap gap-1">
-        {GUIDED_STEPS.map((s, i) => {
+        {steps.map((s, i) => {
           const done = i < idx, on = i === idx;
           return (
             <li key={s.id}>

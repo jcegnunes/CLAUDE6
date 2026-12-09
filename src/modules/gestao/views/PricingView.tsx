@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Calculator, Pencil, Plus, Trash2, Wand2 } from 'lucide-react';
 import { PricingSheetList } from './PricingSheetView';
+import { NfseCodigos } from './NfseCodigos';
 import { active, getSettings, removeRecord, saveService } from '../repository';
 import {
   breakdown, costByKind, costItemTotal, directCost, EXPENSE_KIND_LABEL, markupFactor, money, newId, pct, suggestedPrice, totalPct
@@ -100,6 +101,12 @@ const ServiceEditor: React.FC<{ initial: Partial<ServiceItem>; onClose: () => vo
           <select className={inputCls} value={s.ativo === false ? '0' : '1'} onChange={e => set({ ativo: e.target.value === '1' })}><option value="1">Ativo</option><option value="0">Inativo</option></select>
         </Field>
         <Field label="Descrição (vai para o orçamento)" className="md:col-span-4"><input className={inputCls} value={s.descricao} onChange={e => set({ descricao: e.target.value })} /></Field>
+      </div>
+
+      <div className="mb-4 p-3 rounded-xl border border-slate-200 bg-slate-50">
+        <h4 className="font-bold text-xs text-slate-800">Nota fiscal (NFS-e)</h4>
+        <p className="text-[11px] text-slate-500 mb-2">Códigos usados ao emitir a NFS-e de um orçamento com este serviço. Digite um número ou uma palavra (ex.: laudo, SPDA, instalação) para buscar. Confirme com o contador.</p>
+        <NfseCodigos value={s.nfse || { cTribNac: '' }} onChange={c => setS(prev => ({ ...prev, nfse: { ...(prev.nfse || { cTribNac: '' }), ...c } }))} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
