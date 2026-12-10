@@ -1,9 +1,10 @@
 /** PDFs do módulo Gestão: proposta/orçamento e recibo de diárias. */
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { dateBr, docTotals, lineKind, lineTotal, payrollTotals, money, quoteExpiry, dailyLogTotal, formatDoc, PAYMENT_LABEL } from './rules';
-import { getSettings, host, active, saleLabel } from './repository';
+import { bankDetailsLines, dateBr, docTotals, paymentTermText, lineKind, lineTotal, payrollTotals, money, quoteExpiry, dailyLogTotal, formatDoc, PAYMENT_LABEL } from './rules';
+import { getSettings, host, active, quoteNormas, saleLabel } from './repository';
 import type { Payroll, Quote, Worker } from './types';
+import { quotePdfCompleta } from './pdfCompleta';
 
 const NAVY: [number, number, number] = [10, 37, 64];
 
@@ -55,6 +56,7 @@ function block(doc: jsPDF, y: number, title: string, text: string): number {
 }
 
 export function quotePdf(q: Quote): jsPDF {
+  if (q.modeloProposta === 'completa') return quotePdfCompleta(q);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   let y = header(doc, 'PROPOSTA COMERCIAL', q.numero);
   const c = host.findClient(q.clientId);
@@ -107,7 +109,11 @@ export function quotePdf(q: Quote): jsPDF {
     columnStyles: { 1: { halign: 'right' } }
   });
   y = finalY() + 8;
-  y = block(doc, y, 'Condições de pagamento', q.condicoesPagamento);
+  // simplificada: só cita as normas
+  y = block(doc, y, 'Normas de referência', quoteNormas(q).join('; '));
+  y = block(doc, y, 'Condições de pagamento', [paymentTermText(q.pagamento, t.total), q.condicoesPagamento].filter(s => (s || '').trim()).join('\n'));
+  const conta = q.contaBancariaId ? active('accounts').find(a => a.id === q.contaBancariaId) : undefined;
+  y = block(doc, y, 'Dados para pagamento', bankDetailsLines(conta).join('\n'));
   y = block(doc, y, 'Prazo de execução', q.prazoExecucao);
   y = block(doc, y, 'Observações', q.observacoes);
 

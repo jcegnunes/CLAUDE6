@@ -6,6 +6,7 @@ import { exportAttachments, importAttachments } from '../attachments';
 import { pct, totalPct } from '../rules';
 import type { GestaoSettings, SheetPercents, SheetRefValues } from '../types';
 import { NfseSettingsCard } from './NfseSettingsCard';
+import { ProposalSettingsCard } from './ProposalSettingsCard';
 
 const SHEET_REF_LABELS: Array<[keyof SheetRefValues, string]> = [
   ['diariaAjudante', 'Diária ajudante'], ['diariaEngenharia', 'Diária engenharia'], ['refeicao', 'Refeição'], ['passagem', 'Passagem ida e volta'],
@@ -73,6 +74,8 @@ export const SettingsView: React.FC = () => {
         </div>
         <p className="text-[11px] text-slate-400 mt-2">Na integração com a plataforma, estes dados virão de “Dados da empresa”.</p>
       </div>
+
+      <ProposalSettingsCard value={s.proposta || {}} onChange={p => setS(prev => ({ ...prev, proposta: { ...(prev.proposta || {}), ...p } }))} />
 
       <div className={`${cardCls} p-4 mb-4`}>
         <h3 className="font-bold text-sm mb-1">Precificação — percentuais padrão</h3>

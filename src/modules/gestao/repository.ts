@@ -4,9 +4,9 @@
  */
 import { host, importLocalClients } from './host.platform';
 import { active, batch, configureStore, getCollection, getSettings, importAll as importStore, removeRecord, saveSettings, upsertRecord } from './store';
-import { dailyLogTotal, docTotals, formatNumber, newId, payrollTotals, round2, splitInstallments, todayIso } from './rules';
+import { ANDAMENTO_SALE, dailyLogTotal, directCost, docTotals, formatNumber, newId, payrollTotals, round2, splitInstallments, todayIso } from './rules';
 import type {
-  Category, DailyLog, QuoteLine, FinanceAccount, FinanceEntry, GClient, PaymentMethod, Payroll, Quote, QuoteStatus, Sale, ServiceItem, Supplier, Worker
+  Category, DailyLog, ExpenseKind, QuoteLine, FinanceAccount, FinanceEntry, GClient, PaymentMethod, Payroll, Quote, QuoteAndamento, QuoteStatus, Sale, SaleStatus, ServiceItem, ServiceNfseCodes, Supplier, Worker
 } from './types';
 
 configureStore({ companyId: () => host.companyId(), userName: () => host.currentUser()?.name || '' });
@@ -113,8 +113,85 @@ export function quoteSale(q: Pick<Quote, 'saleId'>): Sale | undefined {
 export const saveClient = (c: Partial<GClient>) => host.saveClient(c as GClient);
 export const saveSupplier = (s: Partial<Supplier>) => upsertRecord('suppliers', s);
 export const saveWorker = (w: Partial<Worker>) => upsertRecord('workers', w);
-export const saveAccount = (a: Partial<FinanceAccount>) => upsertRecord('accounts', a);
+/** Salva a conta; só uma pode ser a padrão das propostas. */
+export function saveAccount(a: Partial<FinanceAccount>): FinanceAccount {
+  let saved!: FinanceAccount;
+  batch(() => {
+    saved = upsertRecord('accounts', a);
+    if (saved.padraoProposta) active('accounts').filter(x => x.id !== saved.id && x.padraoProposta).forEach(x => upsertRecord('accounts', { ...x, padraoProposta: false }));
+  });
+  return saved;
+}
+
+/** Conta cujos dados bancários vão por padrão nas propostas. */
+export const defaultProposalAccount = () => active('accounts').find(a => a.padraoProposta && a.ativo !== false);
 export const saveCategory = (c: Partial<Category>) => upsertRecord('categories', c);
+
+/**
+ * Serviço do catálogo a partir de um orçamento (para conferir e salvar):
+ * nome = título, preço = total, custos = itens (serviços do catálogo entram
+ * com a composição deles), códigos da NFS-e do serviço de maior valor.
+ */
+export function serviceFromQuote(q: Pick<Quote, 'titulo' | 'lines' | 'descontoValor' | 'nfse'>): Partial<ServiceItem> {
+  const lines = q.lines.filter(l => (l.descricao || '').trim() || Number(l.precoUnitario) > 0);
+  const services = active('services');
+  const svOf = (id?: string) => (id ? services.find(s => s.id === id) : undefined);
+  const costItems = lines.flatMap(l => {
+    const sv = svOf(l.serviceId);
+    const qtd = Number(l.quantidade) || 0;
+    // serviço do catálogo com composição: copia os custos (multiplicados pela quantidade)
+    if (sv?.costItems.length && Number(l.custoUnitario) === directCost(sv.costItems)) {
+      return sv.costItems.map(c => ({ ...c, id: newId(), quantidade: round2((Number(c.quantidade) || 0) * qtd) }));
+    }
+    if (!(Number(l.custoUnitario) > 0)) return [];
+    return [{ id: newId(), kind: (l.tipo === 'material' ? 'material' : 'outro') as ExpenseKind, descricao: firstLine(l.descricao), unidade: l.unidade || 'un', quantidade: qtd, custoUnitario: round2(Number(l.custoUnitario) || 0) }];
+  });
+  const codes = quoteNfseCodes({ ...q, lines });
+  // categoria, normas e instrumentos: os do serviço do catálogo de maior valor no orçamento
+  const base = lines.map(l => ({ v: (Number(l.quantidade) || 0) * (Number(l.precoUnitario) || 0), sv: svOf(l.serviceId) }))
+    .filter(x => x.sv).sort((a, b) => b.v - a.v)[0]?.sv;
+  return {
+    categoria: base?.categoria,
+    capa: base?.capa,
+    escopo: base?.escopo,
+    inspecoes: base?.inspecoes ? [...base.inspecoes] : undefined,
+    normas: base?.normas ? [...base.normas] : undefined,
+    instrumentos: base?.instrumentos?.map(i => ({ ...i, id: newId() })),
+    nome: (q.titulo || '').trim() || firstLine(lines[0]?.descricao || ''),
+    descricao: lines.map(l => firstLine(l.descricao)).filter(Boolean).join('; '),
+    unidade: 'serviço', costItems, params: { ...getSettings().defaultParams },
+    precoVenda: docTotals(q.lines, q.descontoValor).total, ativo: true,
+    nfse: codes ? { ...codes } : undefined
+  };
+}
+
+/** Serviços do catálogo usados no orçamento (sem repetir, na ordem dos itens). */
+export function quoteCatalogServices(q: Pick<Quote, 'lines'>): ServiceItem[] {
+  const all = active('services');
+  const out: ServiceItem[] = [];
+  for (const l of q.lines) {
+    const sv = l.serviceId ? all.find(s => s.id === l.serviceId) : undefined;
+    if (sv && !out.includes(sv)) out.push(sv);
+  }
+  return out;
+}
+
+/** Objetivo sugerido: o objetivo/escopo dos serviços do catálogo usados no orçamento. */
+export const quoteObjetivoSugerido = (q: Pick<Quote, 'lines'>): string =>
+  quoteCatalogServices(q).map(s => (s.escopo || '').trim()).filter(Boolean).join('\n\n');
+
+/** Normas de todos os serviços do orçamento, sem repetir. */
+export const quoteNormas = (q: Pick<Quote, 'lines'>): string[] => [...new Set(quoteCatalogServices(q).flatMap(s => s.normas || []))];
+
+/** Códigos da NFS-e do orçamento: os informados nele; senão os do serviço do catálogo de maior valor. */
+export function quoteNfseCodes(q: Pick<Quote, 'lines' | 'nfse'>): ServiceNfseCodes | undefined {
+  if (q.nfse?.cTribNac) return q.nfse;
+  const services = active('services');
+  return q.lines.map(l => ({ v: (Number(l.quantidade) || 0) * (Number(l.precoUnitario) || 0), sv: l.serviceId ? services.find(s => s.id === l.serviceId) : undefined }))
+    .filter(x => x.sv?.nfse?.cTribNac).sort((a, b) => b.v - a.v)[0]?.sv?.nfse;
+}
+
+const firstLine = (t = '') => t.split('\n').map(s => s.trim()).find(Boolean) || '';
 
 export function saveService(s: Partial<ServiceItem>): ServiceItem {
   if (!s.id && !s.codigo) s = { ...s, codigo: nextNumber('servico') };
@@ -127,7 +204,8 @@ export function newQuoteDraft(): Partial<Quote> {
   return {
     numero: '', clientId: '', titulo: '', dataEmissao: todayIso(), validadeDias: st.quoteValidadeDias,
     lines: [], descontoValor: 0, condicoesPagamento: st.quoteCondicoes, prazoExecucao: '',
-    observacoes: st.quoteObservacoes, status: 'rascunho', statusHistory: []
+    observacoes: st.quoteObservacoes, status: 'rascunho', statusHistory: [],
+    contaBancariaId: defaultProposalAccount()?.id
   };
 }
 
@@ -179,6 +257,44 @@ export function approveQuote(q: Quote): { quote: Quote; sale: Sale } {
 // ------------------------------------------------------------------ vendas
 export function newSaleDraft(): Partial<Sale> {
   return { numero: '', clientId: '', titulo: '', dataVenda: todayIso(), lines: [], descontoValor: 0, status: 'aberta', observacoes: '' };
+}
+
+/** Mudança de status da obra com as datas: início ao entrar em execução, conclusão ao terminar o serviço. */
+export function saleStatusPatch(sale: Pick<Sale, 'dataInicio' | 'dataConclusao'>, st: SaleStatus): Partial<Sale> {
+  const hoje = todayIso();
+  const terminou = st === 'aguardando_pagamento' || st === 'concluida';
+  return {
+    status: st,
+    ...((st === 'em_execucao' || terminou) && !sale.dataInicio ? { dataInicio: hoje } : {}),
+    ...(terminou && !sale.dataConclusao ? { dataConclusao: hoje } : {})
+  };
+}
+
+/**
+ * Muda o status do orçamento. A partir de "Aprovado" o orçamento é aprovado
+ * (cria a obra, uma vez) e o status vai para a obra. Não volta para
+ * "Aguardando aprovação" depois de aprovado.
+ */
+export function setQuoteAndamento(q: Quote, a: QuoteAndamento): { quote: Quote; sale?: Sale } {
+  const jaAprovado = 'Este orçamento já foi aprovado e tem obra. Para desfazer, cancele a obra.';
+  if (a === 'reprovado') {
+    if (q.status === 'aprovado') throw new Error(jaAprovado);
+    return { quote: q.status === 'recusado' ? q : setQuoteStatus(q, 'recusado') };
+  }
+  if (a === 'aguardando_aprovacao') {
+    if (q.status === 'aprovado') throw new Error(jaAprovado);
+    if (q.status !== 'recusado') return { quote: q };
+    // reprovado → volta ao estado anterior (enviado, se já tinha sido enviado; senão rascunho)
+    const antes = (q.statusHistory || []).some(h => h.status === 'enviado') ? 'enviado' : 'rascunho';
+    return { quote: setQuoteStatus(q, antes) };
+  }
+  let out!: { quote: Quote; sale: Sale };
+  batch(() => {
+    const r = q.status === 'aprovado' && quoteSale(q) ? { quote: q, sale: quoteSale(q)! } : approveQuote(q);
+    const sale = upsertRecord('sales', { ...r.sale, ...saleStatusPatch(r.sale, ANDAMENTO_SALE[a]) });
+    out = { quote: r.quote, sale };
+  });
+  return out;
 }
 
 export function saveSale(s: Partial<Sale>): Sale {

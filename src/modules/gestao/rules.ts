@@ -2,7 +2,7 @@
  * Regras do módulo Gestão (funções puras, cobertas por testes).
  */
 import type {
-  CostItem, DailyLog, EntryType, FinanceEntry, PricingParams, Quote, QuoteLine, QuoteStatus, SaleStatus, ExpenseKind, PaymentMethod
+  CostItem, DailyLog, EntryType, FinanceAccount, FinanceEntry, PaymentTerm, PricingParams, Quote, QuoteAndamento, QuoteLine, QuoteStatus, SaleStatus, ExpenseKind, PaymentMethod
 } from './types';
 
 // ------------------------------------------------------------------ utilidades
@@ -147,7 +147,7 @@ export function docTotals(lines: QuoteLine[], descontoValor: number): DocTotals 
 }
 
 export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = {
-  rascunho: 'Rascunho', enviado: 'Enviado', aprovado: 'Aprovado', recusado: 'Recusado', cancelado: 'Cancelado'
+  rascunho: 'Rascunho', enviado: 'Enviado', aprovado: 'Aprovado', recusado: 'Reprovado', cancelado: 'Cancelado'
 };
 
 export function quoteExpiry(q: Pick<Quote, 'dataEmissao' | 'validadeDias'>): string {
@@ -160,9 +160,102 @@ export function quoteSituation(q: Pick<Quote, 'status' | 'dataEmissao' | 'valida
   return q.status;
 }
 
+/** Categorias dos serviços do catálogo. */
+export const SERVICE_CATEGORIES = [
+  'Manutenção em Subestação', 'Análise de Qualidade de Energia', 'Termografia', 'SPDA e Aterramento', 'Instalações Elétricas',
+  'Projetos Elétricos', 'Consultoria', 'Banco de Capacitores e PFC', 'Sistemas Fotovoltaicos e BESS', 'Carregadores Veiculares (SAVE)',
+  'Estudos Elétricos e Proteção', 'Comissionamento & Retrofit', 'Eficiência Energética', 'Outra'
+] as const;
+
+/** Normas digitadas uma por linha (sem linhas vazias nem repetidas). */
+export const normasDeTexto = (t: string): string[] => [...new Set(t.split('\n').map(s => s.trim()).filter(Boolean))];
+
+/** Linhas de um texto (sem vazias; repetidas ficam, pois podem estar em grupos diferentes). */
+export const linhasDeTexto = (t: string): string[] => t.split('\n').map(s => s.trimEnd()).filter(s => s.trim());
+
+/** Descritivo em grupos: linha sem traço = grupo; "- item" (ou "• item") = etapa do grupo anterior. */
+export function descritivoEmGrupos(linhas: string[]): Array<{ titulo: string; itens: string[] }> {
+  const out: Array<{ titulo: string; itens: string[] }> = [];
+  for (const raw of linhas) {
+    const l = raw.trim();
+    const m = /^[-•*–]\s*(.*)$/.exec(l);
+    if (m) {
+      if (!out.length) out.push({ titulo: '', itens: [] });
+      if (m[1].trim()) out[out.length - 1].itens.push(m[1].trim());
+    } else if (l) out.push({ titulo: l.replace(/:$/, ''), itens: [] });
+  }
+  return out;
+}
+
+/** Valor em reais por extenso (ex.: 16500 → "dezesseis mil e quinhentos reais"). */
+export function valorPorExtenso(valor: number): string {
+  const U = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+  const D = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+  const C = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+  const ate999 = (n: number): string => {
+    if (n === 100) return 'cem';
+    const c = Math.floor(n / 100), r = n % 100;
+    const dz = r < 20 ? U[r] : [D[Math.floor(r / 10)], U[r % 10]].filter(Boolean).join(' e ');
+    return [C[c], dz].filter(Boolean).join(' e ');
+  };
+  const inteiro = (n: number): string => {
+    if (n === 0) return 'zero';
+    const grupos: number[] = [];
+    while (n > 0) { grupos.push(n % 1000); n = Math.floor(n / 1000); }
+    const nomes: Array<[string, string]> = [['', ''], ['mil', 'mil'], ['milhão', 'milhões'], ['bilhão', 'bilhões']];
+    const partes: Array<{ txt: string; g: number }> = [];
+    grupos.forEach((g, i) => {
+      if (!g) return;
+      const nome = i === 0 ? '' : g === 1 ? nomes[i][0] : nomes[i][1];
+      const num = i === 1 && g === 1 ? '' : ate999(g);
+      partes.unshift({ txt: [num, nome].filter(Boolean).join(' '), g: i === 0 ? g : 0 });
+    });
+    // "e" antes do último grupo quando ele é < 100 ou centena exata (ex.: mil e quinhentos, mil e vinte)
+    return partes.map((p, i) => {
+      if (i === 0) return p.txt;
+      const last = i === partes.length - 1 && p.g > 0;
+      return (last && (p.g < 100 || p.g % 100 === 0) ? ' e ' : last ? ' ' : ', ') + p.txt;
+    }).join('').replace(/^, /, '');
+  };
+  const v = Math.round(Math.abs(valor) * 100);
+  const reais = Math.floor(v / 100), cent = v % 100;
+  const rs = reais ? `${inteiro(reais)}${reais >= 1e6 && reais % 1e6 === 0 ? ' de' : ''} ${reais === 1 ? 'real' : 'reais'}` : '';
+  const cs = cent ? `${inteiro(cent)} ${cent === 1 ? 'centavo' : 'centavos'}` : '';
+  return [rs, cs].filter(Boolean).join(' e ') || 'zero reais';
+}
+
 export const SALE_STATUS_LABEL: Record<SaleStatus, string> = {
-  aberta: 'Aberta', em_execucao: 'Em execução', concluida: 'Concluída', cancelada: 'Cancelada'
+  aberta: 'Aberta', em_execucao: 'Em execução', aguardando_pagamento: 'Aguardando pagamento', concluida: 'Concluída', cancelada: 'Cancelada'
 };
+
+export const QUOTE_ANDAMENTO_LABEL: Record<QuoteAndamento, string> = {
+  aguardando_aprovacao: 'Aguardando aprovação', aprovado: 'Aprovado', em_andamento: 'Em andamento',
+  aguardando_pagamento: 'Aguardando pagamento', concluido: 'Concluído', reprovado: 'Reprovado'
+};
+export const QUOTE_ANDAMENTO_COLOR: Record<QuoteAndamento, string> = {
+  aguardando_aprovacao: 'amber', aprovado: 'blue', em_andamento: 'violet', aguardando_pagamento: 'orange', concluido: 'green', reprovado: 'red'
+};
+/** Status da obra correspondente a cada status do orçamento (a partir de "Aprovado"). */
+export const ANDAMENTO_SALE: Record<Exclude<QuoteAndamento, 'aguardando_aprovacao' | 'reprovado'>, SaleStatus> = {
+  aprovado: 'aberta', em_andamento: 'em_execucao', aguardando_pagamento: 'aguardando_pagamento', concluido: 'concluida'
+};
+
+/**
+ * Status do orçamento: antes de aprovar, "Aguardando aprovação"; depois, o
+ * andamento da obra; reprovado pelo cliente = "Reprovado". Cancelado (ou obra cancelada) fica fora (null).
+ */
+export function quoteAndamento(q: Pick<Quote, 'status'>, saleStatus?: SaleStatus): QuoteAndamento | null {
+  if (q.status === 'recusado') return 'reprovado';
+  if (q.status === 'cancelado') return null;
+  if (q.status !== 'aprovado') return 'aguardando_aprovacao';
+  switch (saleStatus) {
+    case 'em_execucao': return 'em_andamento';
+    case 'aguardando_pagamento': return 'aguardando_pagamento';
+    case 'concluida': return 'concluido';
+    case 'cancelada': return null;
+    default: return 'aprovado';
+  }
+}
 
 // ------------------------------------------------------------------- financeiro
 
@@ -205,6 +298,42 @@ export function splitInstallments(total: number, n: number, firstDue: string, in
     vencimento: intervalDays === 'mensal' ? addMonths(firstDue, i) : addDays(firstDue, i * intervalDays),
     parcela: count > 1 ? `${i + 1}/${count}` : ''
   }));
+}
+
+// ------------------------------------------------------- forma de pagamento
+
+/** Prazos (em dias) de cada parcela: à vista = [0]; a prazo = [dias]; parcelado = 1ª + intervalo. */
+export function paymentDays(t: PaymentTerm): number[] {
+  if (t.tipo === 'prazo') return [Math.max(0, Math.floor(t.dias ?? 30))];
+  if (t.tipo === 'parcelado') {
+    const n = Math.max(1, Math.floor(t.parcelas || 2));
+    const first = Math.max(0, Math.floor(t.primeiraDias ?? 30));
+    const step = Math.max(1, Math.floor(t.intervaloDias || 30));
+    return Array.from({ length: n }, (_, i) => first + i * step);
+  }
+  return [0];
+}
+
+const diasTxt = (d: number) => (d === 0 ? 'na aprovação' : `${d} dias`);
+const listaTxt = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}` : xs[0] || '');
+
+/** Texto da forma de pagamento para a proposta (com os valores, se houver total). */
+export function paymentTermText(t: PaymentTerm | undefined, total = 0): string {
+  if (!t) return '';
+  if (t.tipo === 'avista') return total > 0 ? `À vista: ${money(total)}.` : 'À vista.';
+  const days = paymentDays(t);
+  if (t.tipo === 'prazo') return `A prazo: pagamento em ${days[0]} dias${total > 0 ? ` (${money(total)})` : ''}.`;
+  const parts = total > 0 ? splitInstallments(total, days.length, '2000-01-01', 1) : [];
+  const ultima = parts[parts.length - 1]?.valor;
+  const valor = !parts.length ? '' : parts[0].valor === ultima ? ` de ${money(ultima)}` : ` (1ª de ${money(parts[0].valor)} e as demais de ${money(ultima)})`;
+  return `Parcelado em ${days.length}x${valor}: ${listaTxt(days.map(diasTxt))}.`;
+}
+
+/** Linhas com os dados bancários de uma conta (vazio se não tiver nenhum). */
+export function bankDetailsLines(a?: Pick<FinanceAccount, 'banco' | 'agencia' | 'conta' | 'pix' | 'favorecido'>): string[] {
+  if (!a) return [];
+  const bco = [a.banco && `Banco: ${a.banco}`, a.agencia && `Agência: ${a.agencia}`, a.conta && `Conta: ${a.conta}`].filter(Boolean).join('  ·  ');
+  return [bco, a.pix && `PIX: ${a.pix}`, a.favorecido && `Favorecido: ${a.favorecido}`].filter(Boolean) as string[];
 }
 
 export interface FinanceSummary {

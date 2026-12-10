@@ -5,14 +5,14 @@
  */
 import React, { useState } from 'react';
 import { Receipt } from 'lucide-react';
-import { active, generateReceivables, saleEntries, saleRealCost, upsertRecord } from '../repository';
-import { dateBr, docTotals, entrySituation, ENTRY_SITUATION_LABEL, money, pct, round2, SALE_STATUS_LABEL, todayIso } from '../rules';
+import { active, generateReceivables, saleStatusPatch, saleEntries, saleRealCost, upsertRecord } from '../repository';
+import { addDays, dateBr, docTotals, paymentDays, entrySituation, ENTRY_SITUATION_LABEL, money, pct, round2, SALE_STATUS_LABEL, todayIso } from '../rules';
 import type { Sale, SaleStatus } from '../types';
 import { AccountSelect } from './pickers';
 import { Badge, btnPrimary, btnSecondary, Field, inputCls, Modal, MoneyInput, notify, NumberInput, tdCls, useGestaoData } from './ui';
 
 export const EXEC_STATUS_LABEL: Record<SaleStatus, string> = { ...SALE_STATUS_LABEL, aberta: 'Aguardando início' };
-export const EXEC_STATUS_COLOR: Record<SaleStatus, string> = { aberta: 'blue', em_execucao: 'violet', concluida: 'green', cancelada: 'slate' };
+export const EXEC_STATUS_COLOR: Record<SaleStatus, string> = { aberta: 'blue', em_execucao: 'violet', aguardando_pagamento: 'orange', concluida: 'green', cancelada: 'slate' };
 
 export const ObraPanel: React.FC<{ sale: Sale }> = ({ sale: initial }) => {
   useGestaoData();
@@ -33,7 +33,7 @@ export const ObraPanel: React.FC<{ sale: Sale }> = ({ sale: initial }) => {
         <Field label="Situação da execução">
           <select className={inputCls} value={sale.status} onChange={e => {
             const st = e.target.value as SaleStatus;
-            setExec({ status: st, ...(st === 'em_execucao' && !sale.dataInicio ? { dataInicio: todayIso() } : {}), ...(st === 'concluida' && !sale.dataConclusao ? { dataConclusao: todayIso() } : {}) });
+            setExec(saleStatusPatch(sale, st));
           }}>
             {(Object.keys(EXEC_STATUS_LABEL) as SaleStatus[]).map(x => <option key={x} value={x}>{EXEC_STATUS_LABEL[x]}</option>)}
           </select>
@@ -83,11 +83,14 @@ export const ObraPanel: React.FC<{ sale: Sale }> = ({ sale: initial }) => {
 };
 
 const GenerateReceivables: React.FC<{ sale: Sale; restante: number; onClose: () => void }> = ({ sale, restante, onClose }) => {
+  // começa pela forma de pagamento e pela conta do orçamento
+  const quote = sale.quoteId ? active('quotes').find(x => x.id === sale.quoteId) : undefined;
+  const dias = quote?.pagamento ? paymentDays(quote.pagamento) : [0];
   const [valor, setValor] = useState(restante);
-  const [parcelas, setParcelas] = useState(1);
-  const [primeiro, setPrimeiro] = useState(todayIso());
-  const [intervalo, setIntervalo] = useState<'mensal' | number>('mensal');
-  const [conta, setConta] = useState(active('accounts')[0]?.id || '');
+  const [parcelas, setParcelas] = useState(dias.length);
+  const [primeiro, setPrimeiro] = useState(addDays(todayIso(), dias[0]));
+  const [intervalo, setIntervalo] = useState<'mensal' | number>(quote?.pagamento?.tipo === 'parcelado' ? quote.pagamento.intervaloDias || 30 : 'mensal');
+  const [conta, setConta] = useState(quote?.contaBancariaId || active('accounts')[0]?.id || '');
   const go = () => {
     if (valor <= 0) { notify('Informe o valor.', 'error'); return; }
     generateReceivables(sale, { parcelas, primeiroVencimento: primeiro, intervalo, contaId: conta || undefined, valor });
@@ -103,7 +106,8 @@ const GenerateReceivables: React.FC<{ sale: Sale; restante: number; onClose: () 
         <Field label="1º vencimento"><input type="date" className={inputCls} value={primeiro} onChange={e => setPrimeiro(e.target.value)} /></Field>
         <Field label="Intervalo">
           <select className={inputCls} value={String(intervalo)} onChange={e => setIntervalo(e.target.value === 'mensal' ? 'mensal' : Number(e.target.value))}>
-            <option value="mensal">Mensal</option><option value="7">7 dias</option><option value="15">15 dias</option><option value="30">30 dias</option>
+            <option value="mensal">Mensal</option>
+            {[...new Set([7, 15, 30, 60, ...(typeof intervalo === 'number' ? [intervalo] : [])])].sort((a, b) => a - b).map(d => <option key={d} value={d}>{d} dias</option>)}
           </select>
         </Field>
         <Field label="Conta de recebimento" className="col-span-2"><AccountSelect value={conta} onChange={setConta} /></Field>

@@ -89,7 +89,8 @@ const BADGE: Record<string, string> = {
   red: 'bg-red-50 text-red-700 border-red-200',
   blue: 'bg-blue-50 text-blue-700 border-blue-200',
   slate: 'bg-slate-100 text-slate-600 border-slate-300',
-  violet: 'bg-violet-50 text-violet-700 border-violet-200'
+  violet: 'bg-violet-50 text-violet-700 border-violet-200',
+  orange: 'bg-orange-50 text-orange-700 border-orange-200'
 };
 export const Badge: React.FC<{ color: keyof typeof BADGE | string; children: React.ReactNode }> = ({ color, children }) => (
   <span className={`inline-block whitespace-nowrap px-2 py-0.5 rounded-full border text-[10px] font-bold ${BADGE[color] || BADGE.slate}`}>{children}</span>

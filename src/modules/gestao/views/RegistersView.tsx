@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { accountBalance, active, getSettings, host, removeRecord, saveAccount, saveCategory, saveSupplier, saveWorker } from '../repository';
-import { DRE_GROUP_LABEL, dreGroupOf, formatDoc, money } from '../rules';
+import { bankDetailsLines, DRE_GROUP_LABEL, dreGroupOf, formatDoc, money } from '../rules';
 import type { Category, DreGroup, FinanceAccount, Supplier, Worker } from '../types';
 import { ClientForm } from './pickers';
 import {
@@ -89,7 +89,9 @@ export const RegistersView: React.FC<{ initialTab?: Tab }> = ({ initialTab }) =>
         <Table head={<><th className={thCls}>Conta</th><th className={thCls}>Tipo</th><th className={`${thCls} text-right`}>Saldo inicial</th><th className={`${thCls} text-right`}>Saldo atual</th><th className={`${thCls} text-right`}>Ações</th></>}>
           {active('accounts').map(a => (
             <tr key={a.id} className="hover:bg-slate-50">
-              <td className={`${tdCls} font-semibold`}>{a.nome}</td><td className={tdCls}>{a.tipo}</td>
+              <td className={tdCls}><div className="font-semibold text-slate-900">{a.nome}{a.padraoProposta && <span className="ml-1.5"><Badge color="blue">Na proposta</Badge></span>}</div>
+                {bankDetailsLines(a).map(l => <div key={l} className="text-slate-500">{l}</div>)}</td>
+              <td className={tdCls}>{a.tipo}</td>
               <td className={`${tdCls} text-right`}>{money(a.saldoInicial)}</td>
               <td className={`${tdCls} text-right font-bold ${accountBalance(a.id) < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{money(accountBalance(a.id))}</td>
               <td className={`${tdCls} text-right whitespace-nowrap`}>
@@ -163,6 +165,19 @@ const SimpleForm: React.FC<{ tab: Tab; initial: Record<string, unknown>; onClose
         {tab === 'contas' && <>
           <Field label="Tipo"><select className={inputCls} value={str('tipo')} onChange={e => set('tipo', e.target.value)}><option value="caixa">Caixa</option><option value="banco">Banco</option><option value="cartao">Cartão</option><option value="outro">Outro</option></select></Field>
           <Field label="Saldo inicial"><MoneyInput value={(r.saldoInicial as number) || 0} onChange={n => set('saldoInicial', n)} /></Field>
+          <div className="sm:col-span-2 mt-1 pt-3 border-t border-slate-200">
+            <h4 className="font-bold text-xs text-slate-800">Dados bancários</h4>
+            <p className="text-[11px] text-slate-500">Podem aparecer na proposta (orçamento) para o cliente pagar.</p>
+          </div>
+          {txt('banco', 'Banco', 'sm:col-span-2')}
+          {txt('agencia', 'Agência')}
+          {txt('conta', 'Conta (com dígito)')}
+          {txt('pix', 'Chave PIX', 'sm:col-span-2')}
+          {txt('favorecido', 'Favorecido (nome e CNPJ/CPF)', 'sm:col-span-2')}
+          <label className="sm:col-span-2 flex items-center gap-2 text-xs text-slate-700">
+            <input type="checkbox" checked={r.padraoProposta === true} onChange={e => set('padraoProposta', e.target.checked)} />
+            Mostrar estes dados nas novas propostas (conta padrão)
+          </label>
         </>}
         {tab === 'categorias' && <Field label="Tipo"><select className={inputCls} value={str('tipo')} onChange={e => set('tipo', e.target.value)}><option value="receita">Receita</option><option value="despesa">Despesa</option></select></Field>}
         {tab === 'categorias' && (

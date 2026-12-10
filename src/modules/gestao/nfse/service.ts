@@ -11,8 +11,8 @@ import {
 } from '../../../../supabase/functions/_shared/nfse/dps.ts';
 import { gunzipB64 } from '../../../../supabase/functions/_shared/nfse/xmldsig.ts';
 import { batch } from '../store';
-import { active, getCollection, getSettings, host, removeRecord, upsertRecord } from '../repository';
-import { docTotals, lineTotal, round2, todayIso } from '../rules';
+import { active, getCollection, getSettings, host, quoteNfseCodes, removeRecord, upsertRecord } from '../repository';
+import { docTotals, round2, todayIso } from '../rules';
 import { invoiceLabel, saveInvoice } from '../conciliacao/repo';
 import type { GClient, GestaoSettings, Invoice, NfseNote, NfseServico, NfseSettings, Quote } from '../types';
 
@@ -254,15 +254,14 @@ const qtdBr = (n: number) => (Number(n) || 0).toLocaleString('pt-BR', { maximumF
 export function draftForQuote(q: Quote, client: GClient | undefined = host.findClient(q.clientId), s: GestaoSettings = getSettings()): EmissionDraft {
   const n = nfseSettings(s);
   const t = docTotals(q.lines, q.descontoValor);
-  // 1º: códigos cadastrados no serviço (Precificação) do item de maior valor; senão o catálogo da NFS-e
-  const cad = q.lines.map(l => ({ v: lineTotal(l), sv: l.serviceId ? active('services').find(x => x.id === l.serviceId) : undefined }))
-    .filter(x => x.sv?.nfse?.cTribNac).sort((a, b) => b.v - a.v)[0]?.sv;
+  // 1º: códigos informados no orçamento; 2º: os do serviço (Precificação) de maior valor; senão o catálogo da NFS-e
+  const cad = quoteNfseCodes(q);
   const texto = [q.titulo, ...q.lines.map(l => l.descricao)].join(' ');
   const serv = cad ? undefined : servicoParaTexto(texto, n.servicos);
   // texto do catálogo só entra se o serviço foi citado no orçamento (senão descreveria outro serviço)
   const palavras = semAcento(serv?.nome || '').split(/[^a-z0-9]+/).filter(w => w.length >= 4);
   const citado = palavras.length > 0 && palavras.every(w => semAcento(texto).includes(w));
-  const codes = cad ? servicoCodes({ id: '', nome: cad.nome, descricao: '', ...cad.nfse! }) : servicoCodes(serv);
+  const codes = cad ? servicoCodes({ id: '', nome: '', descricao: '', ...cad }) : servicoCodes(serv);
   const itens = q.lines.map(l => `- ${qtdBr(l.quantidade)} ${l.unidade || 'un'} ${l.descricao}`);
   const base = draftFor({ client, saleId: q.saleId }, s);
   const refs = [`Orçamento ${q.numero}`, q.pedido?.numero && `Pedido de compra ${q.pedido.numero}`, q.pedido?.referencias].filter(Boolean).join(' · ');

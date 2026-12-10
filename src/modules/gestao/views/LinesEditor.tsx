@@ -14,13 +14,32 @@ const KIND_INFO: Record<LineKind, { title: string; icon: React.ElementType; band
   material: { title: 'Materiais', icon: Package, band: 'bg-orange-50 text-orange-800 border-orange-200', empty: 'Nenhum material.', unit: 'un' }
 };
 
+/** Altura da caixa de descrição: 3 a 8 linhas, conforme o texto (~60 caracteres por linha). */
+const descRows = (t = '') => Math.min(8, Math.max(3, t.split('\n').reduce((n, ln) => n + Math.max(1, Math.ceil(ln.length / 60)), 0)));
+
+/** Linha sem nada preenchido (descrição, preço ou serviço do catálogo). */
+export const lineVazia = (l: QuoteLine) => !l.serviceId && !(l.descricao || '').trim() && !(Number(l.precoUnitario) > 0);
+
 const LinesBlock: React.FC<{ kind: LineKind; lines: QuoteLine[]; all: QuoteLine[]; onChange: (l: QuoteLine[]) => void; readOnly?: boolean }> = ({ kind, lines, all, onChange, readOnly }) => {
   const info = KIND_INFO[kind];
   const Icon = info.icon;
   const services = active('services').filter(s => s.ativo !== false);
-  const set = (id: string, patch: Partial<QuoteLine>) => onChange(all.map(l => (l.id === id ? { ...l, ...patch } : l)));
+  // id fixo da linha em branco: ao virar item mantém o foco na caixa enquanto digita
+  const NOVA = React.useRef(newId()).current;
   const add = (l: Omit<QuoteLine, 'id' | 'tipo'>) => onChange([...all, { id: newId(), tipo: kind, ...l }]);
+  // sem serviços: uma linha em branco já pronta para digitar (vira item ao editar)
+  const rows: QuoteLine[] = kind === 'servico' && !readOnly && lines.length === 0
+    ? [{ id: NOVA, tipo: kind, descricao: '', unidade: info.unit, quantidade: 1, precoUnitario: 0, custoUnitario: 0 }] : lines;
+  const set = (id: string, patch: Partial<QuoteLine>) => (id === NOVA && !all.some(l => l.id === NOVA)
+    ? onChange([...all, { ...rows[0], ...patch }])
+    : onChange(all.map(l => (l.id === id ? { ...l, ...patch } : l))));
   const subtotal = lines.reduce((s, l) => s + lineTotal(l), 0);
+  const addBlank = () => add({ descricao: '', unidade: info.unit, quantidade: 1, precoUnitario: 0, custoUnitario: 0 });
+  // sem materiais: só o botão (a tabela aparece quando houver item)
+  if (kind === 'material' && lines.length === 0) {
+    if (readOnly) return null;
+    return <div className="mb-3"><button type="button" className={btnSecondary} onClick={addBlank}><Plus className="w-4 h-4" /> Material</button></div>;
+  }
 
   return (
     <div className="border border-slate-200 rounded-xl overflow-hidden mb-3">
@@ -29,10 +48,10 @@ const LinesBlock: React.FC<{ kind: LineKind; lines: QuoteLine[]; all: QuoteLine[
         <span>Subtotal {money(subtotal)}</span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px]">
+        <table className="w-full min-w-[860px]">
           <thead>
             <tr>
-              <th className={thCls}>Descrição</th>
+              <th className={`${thCls} min-w-[320px]`}>Descrição</th>
               <th className={`${thCls} w-20`}>Un.</th>
               <th className={`${thCls} w-20 text-right`}>Qtd.</th>
               <th className={`${thCls} w-28 text-right`}>Custo unit.</th>
@@ -42,18 +61,18 @@ const LinesBlock: React.FC<{ kind: LineKind; lines: QuoteLine[]; all: QuoteLine[
             </tr>
           </thead>
           <tbody>
-            {lines.map(l => (
+            {rows.map(l => (
               <tr key={l.id}>
-                <td className={tdCls}>{readOnly ? l.descricao : <input className={inputCls} value={l.descricao} onChange={e => set(l.id, { descricao: e.target.value })} />}</td>
-                <td className={tdCls}>{readOnly ? l.unidade : <input className={inputCls} value={l.unidade} onChange={e => set(l.id, { unidade: e.target.value })} />}</td>
-                <td className={`${tdCls} text-right`}>{readOnly ? l.quantidade : <NumberInput value={l.quantidade} step={0.5} min={0} onChange={n => set(l.id, { quantidade: n })} />}</td>
-                <td className={`${tdCls} text-right text-slate-500`}>{readOnly ? money(l.custoUnitario) : <MoneyInput value={l.custoUnitario} onChange={n => set(l.id, { custoUnitario: n })} />}</td>
-                <td className={`${tdCls} text-right`}>{readOnly ? money(l.precoUnitario) : <MoneyInput value={l.precoUnitario} onChange={n => set(l.id, { precoUnitario: n })} />}</td>
-                <td className={`${tdCls} text-right font-bold`}>{money(lineTotal(l))}</td>
-                {!readOnly && <td className={tdCls}><button type="button" className={btnIcon} onClick={() => onChange(all.filter(x => x.id !== l.id))} aria-label="Remover item"><Trash2 className="w-4 h-4" /></button></td>}
+                <td className={`${tdCls} align-top`}>{readOnly ? <span className="whitespace-pre-line">{l.descricao}</span> : <textarea className={`${inputCls} resize-y min-h-[4.5rem]`} rows={descRows(l.descricao)} value={l.descricao} onChange={e => set(l.id, { descricao: e.target.value })} placeholder={kind === 'servico' ? 'Descreva o serviço...' : 'Descreva o material...'} />}</td>
+                <td className={`${tdCls} align-top`}>{readOnly ? l.unidade : <input className={inputCls} value={l.unidade} onChange={e => set(l.id, { unidade: e.target.value })} />}</td>
+                <td className={`${tdCls} align-top text-right`}>{readOnly ? l.quantidade : <NumberInput value={l.quantidade} step={0.5} min={0} onChange={n => set(l.id, { quantidade: n })} />}</td>
+                <td className={`${tdCls} align-top text-right text-slate-500`}>{readOnly ? money(l.custoUnitario) : <MoneyInput value={l.custoUnitario} onChange={n => set(l.id, { custoUnitario: n })} />}</td>
+                <td className={`${tdCls} align-top text-right`}>{readOnly ? money(l.precoUnitario) : <MoneyInput value={l.precoUnitario} onChange={n => set(l.id, { precoUnitario: n })} />}</td>
+                <td className={`${tdCls} align-top text-right font-bold pt-3`}>{money(lineTotal(l))}</td>
+                {!readOnly && <td className={`${tdCls} align-top`}>{(l.id !== NOVA || lines.length > 0) && <button type="button" className={btnIcon} onClick={() => onChange(all.filter(x => x.id !== l.id))} aria-label="Remover item"><Trash2 className="w-4 h-4" /></button>}</td>}
               </tr>
             ))}
-            {lines.length === 0 && <tr><td colSpan={7} className={`${tdCls} text-center text-slate-400 py-4`}>{info.empty}</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={7} className={`${tdCls} text-center text-slate-400 py-4`}>{info.empty}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -62,13 +81,17 @@ const LinesBlock: React.FC<{ kind: LineKind; lines: QuoteLine[]; all: QuoteLine[
           {kind === 'servico' && (
             <select className={`${inputSm} w-72`} value="" onChange={e => {
               const s = services.find(x => x.id === e.target.value);
-              if (s) add({ serviceId: s.id, descricao: s.nome + (s.descricao ? ` — ${s.descricao}` : ''), unidade: s.unidade, quantidade: 1, precoUnitario: s.precoVenda, custoUnitario: directCost(s.costItems) });
+              if (!s) return;
+              const item = { serviceId: s.id, descricao: s.nome + (s.descricao ? ` — ${s.descricao}` : ''), unidade: s.unidade, quantidade: 1, precoUnitario: s.precoVenda, custoUnitario: directCost(s.costItems) };
+              // preenche a linha em branco (a do início ou uma ainda vazia); senão inclui outra
+              const vazia = rows.find(lineVazia);
+              if (vazia) set(vazia.id, item); else add(item);
             }}>
               <option value="">+ Serviço do catálogo...</option>
               {services.map(s => <option key={s.id} value={s.id}>{s.codigo} — {s.nome} ({money(s.precoVenda)})</option>)}
             </select>
           )}
-          <button type="button" className={btnSecondary} onClick={() => add({ descricao: '', unidade: info.unit, quantidade: 1, precoUnitario: 0, custoUnitario: 0 })}>
+          <button type="button" className={btnSecondary} onClick={addBlank}>
             <Plus className="w-4 h-4" /> {kind === 'servico' ? 'Serviço avulso' : 'Material'}
           </button>
         </div>
@@ -77,12 +100,19 @@ const LinesBlock: React.FC<{ kind: LineKind; lines: QuoteLine[]; all: QuoteLine[
   );
 };
 
-export const LinesEditor: React.FC<{ lines: QuoteLine[]; onChange: (l: QuoteLine[]) => void; desconto: number; onDesconto: (n: number) => void; readOnly?: boolean }> = ({ lines, onChange, desconto, onDesconto, readOnly }) => {
+/** Itens (serviços e materiais), sem os totais: use LinesTotals onde quiser mostrá-los. */
+export const LinesEditor: React.FC<{ lines: QuoteLine[]; onChange: (l: QuoteLine[]) => void; readOnly?: boolean }> = ({ lines, onChange, readOnly }) => (
+  <div>
+    <LinesBlock kind="servico" lines={lines.filter(l => lineKind(l) === 'servico')} all={lines} onChange={onChange} readOnly={readOnly} />
+    <LinesBlock kind="material" lines={lines.filter(l => lineKind(l) === 'material')} all={lines} onChange={onChange} readOnly={readOnly} />
+  </div>
+);
+
+/** Totais, desconto e margem do orçamento. */
+export const LinesTotals: React.FC<{ lines: QuoteLine[]; desconto: number; onDesconto: (n: number) => void; readOnly?: boolean }> = ({ lines, desconto, onDesconto, readOnly }) => {
   const t = docTotals(lines, desconto);
   return (
     <div>
-      <LinesBlock kind="servico" lines={lines.filter(l => lineKind(l) === 'servico')} all={lines} onChange={onChange} readOnly={readOnly} />
-      <LinesBlock kind="material" lines={lines.filter(l => lineKind(l) === 'material')} all={lines} onChange={onChange} readOnly={readOnly} />
       <div className="flex justify-end">
         <div className="w-80 text-xs space-y-1">
           <div className="flex justify-between"><span className="text-slate-500">Total de serviços</span><span className="font-semibold">{money(t.servicos)}</span></div>

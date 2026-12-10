@@ -111,6 +111,8 @@ describe('NFS-e: rascunho e valores', () => {
     const d2 = draftForQuote(q2, client);
     expect(d2).toMatchObject({ servicoId: undefined, cTribNac: '170901', cNBS: '114044300', cIndOp: '050101', cstIbsCbs: '000', cClassTrib: '000001' });
     expect(d2.descricao.split('\n')[0]).toBe('Inspeção do SPDA com laudo — Galpão 2');
+    // códigos informados no próprio orçamento vencem os do serviço
+    expect(draftForQuote({ ...q2, nfse: { cTribNac: '070201', cNBS: '' } }, client)).toMatchObject({ cTribNac: '070201', cIndOp: '' });
   });
 
   it('ISS retido sai do líquido', () => {

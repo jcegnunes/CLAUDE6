@@ -1,22 +1,55 @@
 /** Orçamentos / propostas comerciais. */
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Copy, FileDown, FileSpreadsheet, FileText, Pencil, Plus, Send, Trash2, XCircle, Paperclip, UserPlus, ReceiptText } from 'lucide-react';
+import { CheckCircle2, Copy, FileDown, FileSpreadsheet, FileText, Pencil, Plus, Send, Trash2, XCircle, Paperclip, UserPlus, ReceiptText, BookmarkPlus } from 'lucide-react';
 import { NfseEmitDialog } from './NfseView';
 import { draftForQuote, nfseOfQuote, type EmissionDraft } from '../nfse/service';
 import { PurchaseOrderSection } from './PurchaseOrderSection';
-import { active, approveQuote, clientName, duplicateQuote, newQuoteDraft, quoteSale, removeRecord, saveQuote, setQuoteStatus, sheetForQuote } from '../repository';
+import { active, approveQuote, clientName, quoteNfseCodes, quoteObjetivoSugerido, serviceFromQuote, duplicateQuote, newQuoteDraft, quoteSale, removeRecord, saveQuote, setQuoteAndamento, setQuoteStatus, sheetForQuote } from '../repository';
 import { SheetEditor } from './PricingSheetView';
+import { ServiceEditor } from './PricingView';
+import { NfseCodigos } from './NfseCodigos';
+import { PaymentFields } from './PaymentFields';
 import { EXEC_STATUS_COLOR, EXEC_STATUS_LABEL, ObraPanel } from './ObraPanel';
-import { dateBr, docTotals, money, quoteExpiry, quoteSituation, QUOTE_STATUS_LABEL } from '../rules';
+import { dateBr, docTotals, money, quoteAndamento, QUOTE_ANDAMENTO_COLOR, QUOTE_ANDAMENTO_LABEL, quoteExpiry, quoteSituation, QUOTE_STATUS_LABEL } from '../rules';
 import { openPdf, quotePdf } from '../pdf';
-import type { PricingSheet, Quote } from '../types';
-import { LinesEditor } from './LinesEditor';
+import type { PricingSheet, ProposalModel, Quote, QuoteAndamento, ServiceItem } from '../types';
+import { LinesEditor, LinesTotals, lineVazia } from './LinesEditor';
 import { ClientSelect, PlatformClientForm } from './pickers';
 import {
   Badge, btnIcon, btnPrimary, btnSecondary, btnSuccess, confirmAsk, EmptyState, Field, inputCls, inputSm, matches, Modal, notify, notifyError,
   NumberInput, PageHeader, SearchBox, Table, tdCls, thCls, useGestaoData
 } from './ui';
 
+const ANDAMENTOS = Object.keys(QUOTE_ANDAMENTO_LABEL) as QuoteAndamento[];
+const andamentoOf = (x: Quote) => quoteAndamento(x, quoteSale(x)?.status);
+
+/** Muda o status; antes de aprovar, confirma (aprovar cria a obra). */
+async function mudarStatus(x: Quote, a: QuoteAndamento): Promise<Quote | null> {
+  if (a === andamentoOf(x)) return x;
+  if (a === 'reprovado' && !(await confirmAsk(`Marcar o orçamento ${x.numero} como reprovado pelo cliente?`, { detail: 'Dá para voltar para "Aguardando aprovação" depois.', okLabel: 'Reprovar', danger: true }))) return null;
+  if (x.status !== 'aprovado' && a !== 'aguardando_aprovacao' && a !== 'reprovado' && !(await confirmAsk(`Aprovar o orçamento ${x.numero} e marcar como "${QUOTE_ANDAMENTO_LABEL[a]}"?`, { detail: 'Aprovar cria a obra: execução, parcelas a receber e resultado real.', okLabel: 'Aprovar' }))) return null;
+  try {
+    const r = setQuoteAndamento(x, a);
+    notify(`${x.numero}: ${QUOTE_ANDAMENTO_LABEL[a]}.`);
+    return r.quote;
+  } catch (e) { notifyError(e); return null; }
+}
+
+/** Depois de aprovado (com obra) não volta para aguardando nem vira reprovado. */
+const bloqueado = (s: QuoteAndamento, st?: Quote['status']) => st === 'aprovado' && (s === 'aguardando_aprovacao' || s === 'reprovado');
+
+/** Campo de status do orçamento (Aguardando aprovação → Concluído, ou Reprovado). */
+const StatusSelect: React.FC<{ x: Quote; className?: string; onChanged?: (q: Quote) => void }> = ({ x, className, onChanged }) => {
+  const a = andamentoOf(x);
+  if (!a) return null;
+  return (
+    <select className={className} value={a} aria-label="Status do orçamento" onChange={async e => { const r = await mudarStatus(x, e.target.value as QuoteAndamento); if (r) onChanged?.(r); }}>
+      {ANDAMENTOS.map(s => <option key={s} value={s} disabled={bloqueado(s, x.status)}>{QUOTE_ANDAMENTO_LABEL[s]}</option>)}
+    </select>
+  );
+};
+
+const STATUS_TXT: Record<string, string> = { amber: 'text-amber-700', blue: 'text-blue-700', violet: 'text-violet-700', orange: 'text-orange-700', green: 'text-emerald-700', red: 'text-red-700' };
 const SIT_COLOR: Record<string, string> = { rascunho: 'slate', enviado: 'blue', aprovado: 'green', recusado: 'red', cancelado: 'slate', vencido: 'amber' };
 
 export const QuotesView: React.FC = () => {
@@ -30,7 +63,7 @@ export const QuotesView: React.FC = () => {
   /** Orçamento gerado pela planilha de precificação: editar abre a planilha. */
   const edit = (x: Quote) => { const sh = sheetForQuote(x.id); if (sh) setSheetEditing(sh); else setEditing(x); };
   const quotes = active('quotes').slice().sort((a, b) => b.numero.localeCompare(a.numero));
-  const list = quotes.filter(x => matches(q, x.numero, x.titulo, clientName(x.clientId), x.pedido?.numero, x.pedido?.referencias) && (!status || quoteSituation(x) === status));
+  const list = quotes.filter(x => matches(q, x.numero, x.titulo, clientName(x.clientId), x.pedido?.numero, x.pedido?.referencias) && (!status || andamentoOf(x) === status || quoteSituation(x) === status));
 
   const totals = useMemo(() => {
     const open = quotes.filter(x => ['rascunho', 'enviado'].includes(quoteSituation(x)));
@@ -62,8 +95,9 @@ export const QuotesView: React.FC = () => {
       <div className="flex flex-wrap gap-2 mb-3">
         <SearchBox value={q} onChange={setQ} placeholder="Buscar nº, título, cliente ou pedido..." />
         <select className={`${inputSm} w-44`} value={status} onChange={e => setStatus(e.target.value)}>
-          <option value="">Todas as situações</option>
-          {['rascunho', 'enviado', 'vencido', 'aprovado', 'recusado', 'cancelado'].map(s => <option key={s} value={s}>{s === 'vencido' ? 'Vencido' : QUOTE_STATUS_LABEL[s as Quote['status']]}</option>)}
+          <option value="">Todos os status</option>
+          {ANDAMENTOS.map(s => <option key={s} value={s}>{QUOTE_ANDAMENTO_LABEL[s]}</option>)}
+          <option value="vencido">Vencido</option><option value="cancelado">Cancelado</option>
         </select>
       </div>
 
@@ -73,7 +107,7 @@ export const QuotesView: React.FC = () => {
       ) : (
         <Table head={<>
           <th className={thCls}>Número</th><th className={thCls}>Cliente / título</th><th className={thCls}>Emissão</th><th className={thCls}>Validade</th>
-          <th className={`${thCls} text-right`}>Total</th><th className={thCls}>Situação</th><th className={`${thCls} text-right`}>Ações</th>
+          <th className={`${thCls} text-right`}>Total</th><th className={thCls}>Status</th><th className={`${thCls} text-right`}>Ações</th>
         </>}>
           {list.map(x => {
             const sit = quoteSituation(x);
@@ -86,17 +120,23 @@ export const QuotesView: React.FC = () => {
                 <td className={tdCls}>{dateBr(quoteExpiry(x))}</td>
                 <td className={`${tdCls} text-right`}><div className="font-bold">{money(t.total)}</div>
                   <div className="text-[10px] text-slate-500">{t.servicos > 0 && `serv. ${money(t.servicos)}`}{t.servicos > 0 && t.materiais > 0 && ' · '}{t.materiais > 0 && `mat. ${money(t.materiais)}`}</div></td>
-                <td className={tdCls}><Badge color={SIT_COLOR[sit]}>{sit === 'vencido' ? 'Vencido' : QUOTE_STATUS_LABEL[sit]}</Badge>
-                  {(() => { const o = quoteSale(x); return o ? <div className="mt-1"><Badge color={EXEC_STATUS_COLOR[o.status]}>{EXEC_STATUS_LABEL[o.status]}</Badge></div> : null; })()}</td>
+                <td className={tdCls}>{(() => {
+                  const a = andamentoOf(x);
+                  if (!a) return <Badge color={SIT_COLOR[sit] || 'slate'}>{sit === 'vencido' ? 'Vencido' : QUOTE_STATUS_LABEL[sit as Quote['status']] || EXEC_STATUS_LABEL.cancelada}</Badge>;
+                  return <>
+                    <StatusSelect x={x} className={`${inputSm} w-48 font-semibold ${STATUS_TXT[QUOTE_ANDAMENTO_COLOR[a]] || ''}`} />
+                    {a === 'aguardando_aprovacao' && <div className="mt-1"><Badge color={SIT_COLOR[sit]}>{sit === 'vencido' ? 'Vencido' : QUOTE_STATUS_LABEL[sit as Quote['status']]}</Badge></div>}
+                  </>;
+                })()}</td>
                 <td className={`${tdCls} text-right whitespace-nowrap`}>
-                  <button type="button" className={btnIcon} title="PDF" onClick={() => openPdf(quotePdf(x), `${x.numero}.pdf`)}><FileDown className="w-4 h-4" /></button>
+                  <button type="button" className={btnIcon} title={`PDF da proposta (${x.modeloProposta === 'completa' ? 'completa' : 'simplificada'})`} onClick={() => openPdf(quotePdf(x), `${x.numero}.pdf`)}><FileDown className="w-4 h-4" /></button>
                   <button type="button" className={btnIcon} title={sheetForQuote(x.id) ? 'Editar na planilha de precificação' : 'Editar'} onClick={() => edit(x)}>{sheetForQuote(x.id) ? <FileSpreadsheet className="w-4 h-4 text-emerald-700" /> : <Pencil className="w-4 h-4" />}</button>
                   {podeEmitir(x) && <button type="button" className={btnIcon} title={nfseLabel(x) || 'Emitir NFS-e deste orçamento'} onClick={() => emitir(x)}><ReceiptText className={`w-4 h-4 ${nfseLabel(x) ? 'text-emerald-600' : ''}`} /></button>}
                   <button type="button" className={btnIcon} title="Duplicar" onClick={() => { duplicateQuote(x); notify('Orçamento duplicado.'); }}><Copy className="w-4 h-4" /></button>
                   {x.status === 'rascunho' && <button type="button" className={btnIcon} title="Marcar como enviado" onClick={() => { setQuoteStatus(x, 'enviado'); notify('Marcado como enviado.'); }}><Send className="w-4 h-4" /></button>}
                   {['rascunho', 'enviado'].includes(x.status) && <>
                     <button type="button" className={`${btnIcon} text-emerald-600`} title="Aprovar" onClick={() => approve(x)}><CheckCircle2 className="w-4 h-4" /></button>
-                    <button type="button" className={`${btnIcon} text-red-600`} title="Recusado pelo cliente" onClick={async () => { if (await confirmAsk(`Marcar ${x.numero} como recusado?`)) setQuoteStatus(x, 'recusado'); }}><XCircle className="w-4 h-4" /></button>
+                    <button type="button" className={`${btnIcon} text-red-600`} title="Reprovado pelo cliente" onClick={async () => { if (await confirmAsk(`Marcar ${x.numero} como reprovado?`)) setQuoteStatus(x, 'recusado'); }}><XCircle className="w-4 h-4" /></button>
                   </>}
                   {!x.saleId && <button type="button" className={btnIcon} title="Excluir" onClick={async () => { if (await confirmAsk(`Excluir o orçamento ${x.numero}?`, { danger: true, okLabel: 'Excluir' })) { removeRecord('quotes', x.id); notify('Orçamento excluído.'); } }}><Trash2 className="w-4 h-4" /></button>}
                 </td>
@@ -131,14 +171,24 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
   const set = (p: Partial<Quote>) => setQ(prev => ({ ...prev, ...p }));
   const obra = q.id ? quoteSale(q) : undefined;
   const sheet = sheetForQuote(q.id);
+  const nfseCodes = quoteNfseCodes({ lines: q.lines || [], nfse: q.nfse }) || { cTribNac: '' };
   // cadastro de cliente pelo botão do topo: o cliente novo já fica selecionado no orçamento
   const [newClient, setNewClient] = useState(false);
+  // salvar o orçamento como serviço do catálogo (abre o cadastro preenchido para conferir)
+  const [toCatalog, setToCatalog] = useState<Partial<ServiceItem> | null>(null);
+  const saveToCatalog = () => {
+    const lines = (q.lines || []).filter(l => !lineVazia(l));
+    if (!lines.length) { notify('Inclua ao menos um item para salvar no catálogo.', 'error'); return; }
+    setToCatalog(serviceFromQuote({ titulo: q.titulo || '', lines, descontoValor: q.descontoValor || 0, nfse: q.nfse }));
+  };
 
   const save = (): Quote | null => {
     if (!q.clientId) { notify('Selecione o cliente.', 'error'); return null; }
-    if (!q.lines?.length) { notify('Inclua ao menos um item.', 'error'); return null; }
+    // linhas deixadas em branco não entram no orçamento
+    const lines = (q.lines || []).filter(l => !lineVazia(l));
+    if (!lines.length) { notify('Inclua ao menos um item.', 'error'); return null; }
     try {
-      const saved = saveQuote(q);
+      const saved = saveQuote({ ...q, lines });
       setQ(saved);
       notify(`Orçamento ${saved.numero} salvo.`);
       return saved;
@@ -152,9 +202,11 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
         <button type="button" className={btnSecondary} onClick={onClose}>Fechar</button>
         {q.id && <button type="button" className={btnSecondary} onClick={() => openPdf(quotePdf(q as Quote), `${q.numero}.pdf`)}><FileDown className="w-4 h-4" /> PDF</button>}
         {q.id && podeEmitir(q as Quote) && <button type="button" className={btnSecondary} title={nfseLabel(q as Quote) || undefined} onClick={() => { const s = save(); if (s) onEmitNfse(s); }}><ReceiptText className="w-4 h-4" /> Emitir NFS-e</button>}
+        <button type="button" className={btnSecondary} title="Cria um serviço no catálogo da Precificação com os itens, custos e o valor deste orçamento" onClick={saveToCatalog}><BookmarkPlus className="w-4 h-4" /> Salvar no catálogo</button>
         <button type="button" className={btnPrimary} onClick={save}>Salvar</button>
         {q.status !== 'aprovado' && q.status !== 'recusado' && <button type="button" className={btnSuccess} onClick={() => { const s = save(); if (s) onApprove(s); }}><CheckCircle2 className="w-4 h-4" /> Salvar e aprovar</button>}
       </>}>
+      {toCatalog && <ServiceEditor initial={toCatalog} onClose={() => setToCatalog(null)} />}
       {newClient && <PlatformClientForm onClose={() => setNewClient(false)} onSaved={c => set({ clientId: c.id })} />}
       {sheet && (
         <div className="mb-3 p-2 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800 flex flex-wrap items-center justify-between gap-2">
@@ -169,14 +221,56 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
         <Field label="Validade (dias)" hint={q.dataEmissao ? `Até ${dateBr(quoteExpiry({ dataEmissao: q.dataEmissao, validadeDias: q.validadeDias || 0 }))}` : undefined}>
           <NumberInput value={q.validadeDias || 0} min={0} onChange={n => set({ validadeDias: n })} />
         </Field>
-        <Field label="Título / objeto da proposta" className="md:col-span-4"><input className={inputCls} value={q.titulo} onChange={e => set({ titulo: e.target.value })} placeholder="Ex.: Inspeção de SPDA e laudo — Galpão 2" /></Field>
+        <Field label="Título / objeto da proposta" className="md:col-span-2"><input className={inputCls} value={q.titulo} onChange={e => set({ titulo: e.target.value })} placeholder="Ex.: Inspeção de SPDA e laudo — Galpão 2" /></Field>
+        <Field label="Modelo da proposta (PDF)" hint={(q.modeloProposta || 'simplificada') === 'completa' ? 'Capa, dados da empresa e do cliente, objetivo, ensaios e equipamentos, descritivo, valor por extenso e apresentação' : 'Itens, valores e as normas de referência'}>
+          <select className={inputCls} value={q.modeloProposta || 'simplificada'} onChange={e => set({ modeloProposta: e.target.value as ProposalModel })}>
+            <option value="simplificada">Simplificada</option>
+            <option value="completa">Completa</option>
+          </select>
+        </Field>
+        <Field label="Status">
+          {q.status === 'cancelado'
+            ? <div className="py-2"><Badge color={SIT_COLOR[q.status]}>{QUOTE_STATUS_LABEL[q.status]}</Badge></div>
+            : <select className={inputCls} value={andamentoOf(q as Quote) || 'aguardando_aprovacao'} onChange={async e => {
+                const a = e.target.value as QuoteAndamento;
+                // salva antes (valida cliente e itens; aprovar usa o orçamento gravado)
+                const atual = save();
+                if (!atual) return;
+                const r = await mudarStatus(atual, a);
+                if (r) setQ(r);
+              }}>
+                {ANDAMENTOS.map(s => <option key={s} value={s} disabled={bloqueado(s, q.status)}>{QUOTE_ANDAMENTO_LABEL[s]}</option>)}
+              </select>}
+        </Field>
       </div>
-      <LinesEditor lines={q.lines || []} onChange={lines => set({ lines })} desconto={q.descontoValor || 0} onDesconto={n => set({ descontoValor: n })} />
+      <LinesEditor lines={q.lines || []} onChange={lines => set({ lines })} />
+      {q.modeloProposta === 'completa' && (
+        <div className="mt-1 mb-4 p-3 rounded-xl border border-blue-200 bg-blue-50/40">
+          <h4 className="font-bold text-xs text-slate-800">Proposta completa</h4>
+          <p className="text-[11px] text-slate-500 mb-2">Ensaios, equipamentos, descritivo e normas vêm dos serviços do catálogo usados nos itens. Dados da empresa, papel timbrado, fotos e "Quem somos" ficam em Configurações.</p>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <Field label="A/C (aos cuidados de)"><input className={inputCls} value={q.contato || ''} onChange={e => set({ contato: e.target.value })} placeholder="Ex.: Breno" /></Field>
+            <Field label="Objetivo" className="md:col-span-3" hint={q.objetivo?.trim() ? undefined : 'Vazio: usa o objetivo/escopo dos serviços do catálogo.'}>
+              <textarea rows={4} className={inputCls + " resize-y"} value={q.objetivo || ''} onChange={e => set({ objetivo: e.target.value })} placeholder={quoteObjetivoSugerido({ lines: q.lines || [] }) || 'Este orçamento visa realizar...'} />
+              {!q.objetivo?.trim() && quoteObjetivoSugerido({ lines: q.lines || [] }) && (
+                <button type="button" className="text-[11px] text-blue-700 hover:underline mt-1" onClick={() => set({ objetivo: quoteObjetivoSugerido({ lines: q.lines || [] }) })}>Copiar o texto do catálogo para editar</button>
+              )}
+            </Field>
+          </div>
+        </div>
+      )}
+      <div className="mt-1 mb-4 p-3 rounded-xl border border-slate-200 bg-slate-50">
+        <h4 className="font-bold text-xs text-slate-800">Nota fiscal (NFS-e)</h4>
+        <p className="text-[11px] text-slate-500 mb-2">Códigos usados ao emitir a NFS-e deste orçamento. {!q.nfse?.cTribNac && quoteNfseCodes({ lines: q.lines || [] }) ? 'Sugeridos pelo serviço do catálogo; altere se precisar. ' : ''}Digite um número ou uma palavra (ex.: laudo, SPDA, instalação) para buscar. Confirme com o contador.</p>
+        <NfseCodigos value={nfseCodes} onChange={c => set({ nfse: { ...nfseCodes, ...c } })} />
+      </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
         <Field label="Condições de pagamento"><textarea rows={3} className={inputCls} value={q.condicoesPagamento} onChange={e => set({ condicoesPagamento: e.target.value })} /></Field>
         <Field label="Prazo de execução"><textarea rows={3} className={inputCls} value={q.prazoExecucao} onChange={e => set({ prazoExecucao: e.target.value })} /></Field>
         <Field label="Observações"><textarea rows={3} className={inputCls} value={q.observacoes} onChange={e => set({ observacoes: e.target.value })} /></Field>
       </div>
+      <PaymentFields q={q} set={set} total={docTotals(q.lines || [], q.descontoValor || 0).total} />
+      <div className="mt-4"><LinesTotals lines={q.lines || []} desconto={q.descontoValor || 0} onDesconto={n => set({ descontoValor: n })} /></div>
       <PurchaseOrderSection q={q} set={set} total={docTotals(q.lines || [], q.descontoValor || 0).total} onApprove={q.status !== 'aprovado' && q.status !== 'recusado' ? () => { const s = save(); if (s) onApprove(s); } : undefined} />
       {obra && <ObraPanel sale={obra} />}
     </Modal>

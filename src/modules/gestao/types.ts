@@ -92,6 +92,61 @@ export interface ServiceItem extends BaseRecord {
   ativo: boolean;
   /** códigos da NFS-e Nacional deste serviço (usados ao emitir a nota do orçamento) */
   nfse?: ServiceNfseCodes;
+  /** categoria (Manutenção em Subestação, SPDA e Aterramento...) */
+  categoria?: string;
+  /** normas de referência (NBR 5419, NR-10...) */
+  normas?: string[];
+  /** instrumentos utilizados no serviço */
+  instrumentos?: ServiceInstrument[];
+  /** descrição detalhada do serviço (proposta completa) */
+  escopo?: string;
+  /** foto de capa da proposta completa */
+  capa?: string;
+  /** inspeções e ensaios realizados (proposta completa) */
+  inspecoes?: string[];
+}
+
+/** Modelo da proposta em PDF: simplificada (cita as normas) ou completa (escopo, inspeções, normas e instrumentos). */
+export type ProposalModel = 'simplificada' | 'completa';
+
+export interface ServiceInstrument {
+  id: string;
+  nome: string;
+  descricao?: string;
+  /** foto do equipamento, reduzida (JPEG em data URL) para sincronizar junto com o serviço */
+  imagem?: string;
+  modelo?: string;
+  marca?: string;
+  /** ensaio em que o equipamento é usado (proposta completa: "Ensaio ... / Equipamento utilizado") */
+  ensaio?: string;
+  /** o que o ensaio verifica */
+  ensaioDescricao?: string;
+}
+
+/** Imagens da proposta completa (registros próprios para não pesar nas configurações). */
+export type ProposalAssetKind = 'timbrado' | 'portfolio' | 'cliente';
+export interface ProposalAsset extends BaseRecord {
+  tipo: ProposalAssetKind;
+  /** JPEG/PNG reduzido em data URL */
+  imagem: string;
+  legenda?: string;
+  ordem?: number;
+}
+
+/** Textos da proposta completa (Configurações). */
+export interface ProposalSettings {
+  inscricaoEstadual?: string;
+  creaEmpresa?: string;
+  responsavelTecnico?: string;
+  /** ex.: Eng. Eletricista */
+  responsavelTitulo?: string;
+  creaResponsavel?: string;
+  /** outros registros, um por linha (ex.: Cadastro Bombeiro-DF: CED EMP-S/421-23) */
+  outrosRegistros?: string;
+  cep?: string;
+  quemSomos?: string;
+  /** frase padrão ao fim do objetivo */
+  objetivoPadrao?: string;
 }
 
 export interface ServiceNfseCodes { cTribNac: string; cNBS?: string; cIndOp?: string; cstIbsCbs?: string; cClassTrib?: string }
@@ -101,6 +156,27 @@ export interface FinanceAccount extends BaseRecord {
   tipo: 'caixa' | 'banco' | 'cartao' | 'outro';
   saldoInicial: number;
   ativo: boolean;
+  /** dados bancários (para a proposta e para o cliente pagar) */
+  banco?: string;
+  agencia?: string;
+  conta?: string;
+  pix?: string;
+  /** favorecido / titular (nome e CNPJ/CPF) */
+  favorecido?: string;
+  /** dados que vão por padrão nas novas propostas */
+  padraoProposta?: boolean;
+}
+
+/** Forma de pagamento do orçamento. */
+export type PaymentTermKind = 'avista' | 'prazo' | 'parcelado';
+export interface PaymentTerm {
+  tipo: PaymentTermKind;
+  /** a prazo: dias para o pagamento (30, 60, 90...) */
+  dias?: number;
+  /** parcelado: nº de parcelas, dias até a 1ª (0 = na aprovação/entrada) e intervalo entre elas */
+  parcelas?: number;
+  primeiraDias?: number;
+  intervaloDias?: number;
 }
 
 /** Linha do DRE em que a categoria entra. */
@@ -167,12 +243,27 @@ export interface Quote extends BaseRecord {
   status: QuoteStatus;
   /** Pedido de compra do cliente que autorizou o serviço */
   pedido?: PurchaseOrder;
+  /** forma de pagamento (gera o texto na proposta e as parcelas ao aprovar) */
+  pagamento?: PaymentTerm;
+  /** conta cujos dados bancários aparecem na proposta */
+  contaBancariaId?: string;
+  /** modelo do PDF da proposta (padrão: simplificada) */
+  modeloProposta?: ProposalModel;
+  /** aos cuidados de (contato do cliente) */
+  contato?: string;
+  /** objetivo da proposta completa (vazio: escopo dos serviços do catálogo) */
+  objetivo?: string;
+  /** códigos da NFS-e deste orçamento (senão, os do serviço do catálogo de maior valor) */
+  nfse?: ServiceNfseCodes;
   /** Obra (registro interno de execução/financeiro) criada ao aprovar */
   saleId?: string;
   statusHistory: Array<{ status: QuoteStatus; at: string; by?: string }>;
 }
 
-export type SaleStatus = 'aberta' | 'em_execucao' | 'concluida' | 'cancelada';
+export type SaleStatus = 'aberta' | 'em_execucao' | 'aguardando_pagamento' | 'concluida' | 'cancelada';
+
+/** Status do orçamento no dia a dia (aprovação + andamento da obra). */
+export type QuoteAndamento = 'aguardando_aprovacao' | 'aprovado' | 'em_andamento' | 'aguardando_pagamento' | 'concluido' | 'reprovado';
 
 export interface Sale extends BaseRecord {
   numero: string;
@@ -283,6 +374,8 @@ export interface GestaoSettings {
   sheetPct: SheetPercents;
   /** Dados fiscais da NFS-e (os do certificado, ambiente e numeração ficam no servidor) */
   nfse?: NfseSettings;
+  /** textos da proposta completa */
+  proposta?: ProposalSettings;
   updatedAt: string;
 }
 
@@ -385,6 +478,7 @@ export interface GestaoData {
   bankTxs: BankTx[];
   recurring: RecurringRule[];
   nfse: NfseNote[];
+  proposalAssets: ProposalAsset[];
 }
 
 export type CollectionName = keyof GestaoData;

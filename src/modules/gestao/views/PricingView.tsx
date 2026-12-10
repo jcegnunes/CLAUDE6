@@ -3,9 +3,10 @@ import React, { useState } from 'react';
 import { Calculator, Pencil, Plus, Trash2, Wand2 } from 'lucide-react';
 import { PricingSheetList } from './PricingSheetView';
 import { NfseCodigos } from './NfseCodigos';
+import { CapaPicker, ServiceInstruments } from './ServiceInstruments';
 import { active, getSettings, removeRecord, saveService } from '../repository';
 import {
-  breakdown, costByKind, costItemTotal, directCost, EXPENSE_KIND_LABEL, markupFactor, money, newId, pct, suggestedPrice, totalPct
+  breakdown, costByKind, costItemTotal, directCost, EXPENSE_KIND_LABEL, markupFactor, money, newId, linhasDeTexto, normasDeTexto, pct, SERVICE_CATEGORIES, suggestedPrice, totalPct
 } from '../rules';
 import type { CostItem, ExpenseKind, PricingParams, ServiceItem } from '../types';
 import {
@@ -21,13 +22,21 @@ const CatalogView: React.FC = () => {
   useGestaoData();
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Partial<ServiceItem> | null>(null);
+  const [cat, setCat] = useState('');
   const services = active('services').slice().sort((a, b) => a.codigo.localeCompare(b.codigo));
-  const list = services.filter(s => matches(q, s.codigo, s.nome, s.descricao));
+  const list = services.filter(s => matches(q, s.codigo, s.nome, s.descricao, s.categoria, ...(s.normas || []), ...(s.instrumentos || []).map(i => i.nome)) && (!cat || (s.categoria || '') === cat));
+  const cats = [...new Set(services.map(s => s.categoria).filter(Boolean))] as string[];
 
   return (
     <div>
       <div className="flex flex-wrap justify-between gap-2 mb-3">
-        <SearchBox value={q} onChange={setQ} placeholder="Buscar serviço..." />
+        <div className="flex flex-wrap gap-2">
+          <SearchBox value={q} onChange={setQ} placeholder="Buscar serviço, norma ou instrumento..." />
+          {cats.length > 0 && <select className={`${inputSm} w-56`} value={cat} onChange={e => setCat(e.target.value)}>
+            <option value="">Todas as categorias</option>
+            {cats.sort().map(c => <option key={c} value={c}>{c}</option>)}
+          </select>}
+        </div>
         <button type="button" className={btnPrimary} onClick={() => setEditing(newService())}><Plus className="w-4 h-4" /> Novo serviço</button>
       </div>
       <p className="text-[11px] text-slate-500 mb-3">Serviços padronizados (vendidos por unidade) com composição de custos e markup — aparecem prontos para usar nos itens do orçamento.</p>
@@ -46,7 +55,12 @@ const CatalogView: React.FC = () => {
             return (
               <tr key={s.id} className={`hover:bg-slate-50 ${s.ativo === false ? 'opacity-50' : ''}`}>
                 <td className={`${tdCls} font-bold`}>{s.codigo}</td>
-                <td className={tdCls}><div className="font-semibold text-slate-900">{s.nome}</div>{s.descricao && <div className="text-slate-500 line-clamp-1">{s.descricao}</div>}</td>
+                <td className={tdCls}><div className="font-semibold text-slate-900">{s.nome}</div>{s.descricao && <div className="text-slate-500 line-clamp-1">{s.descricao}</div>}
+                  {(s.categoria || s.normas?.length || s.instrumentos?.length) ? <div className="mt-1 flex flex-wrap gap-1 items-center">
+                    {s.categoria && <Badge color="blue">{s.categoria}</Badge>}
+                    {s.normas?.length ? <span className="text-[10px] text-slate-500">{s.normas.join(' · ')}</span> : null}
+                    {s.instrumentos?.length ? <span className="text-[10px] text-slate-500">· {s.instrumentos.length} instrumento(s)</span> : null}
+                  </div> : null}</td>
                 <td className={tdCls}>{s.unidade}</td>
                 <td className={`${tdCls} text-right`}>{money(cost)}</td>
                 <td className={`${tdCls} text-right text-slate-500`}>{money(suggestedPrice(cost, s.params))}</td>
@@ -66,7 +80,7 @@ const CatalogView: React.FC = () => {
   );
 };
 
-const ServiceEditor: React.FC<{ initial: Partial<ServiceItem>; onClose: () => void }> = ({ initial, onClose }) => {
+export const ServiceEditor: React.FC<{ initial: Partial<ServiceItem>; onClose: () => void; onSaved?: (s: ServiceItem) => void }> = ({ initial, onClose, onSaved }) => {
   const [s, setS] = useState<Partial<ServiceItem>>(initial);
   const set = (p: Partial<ServiceItem>) => setS(prev => ({ ...prev, ...p }));
   const items = s.costItems || [];
@@ -83,11 +97,15 @@ const ServiceEditor: React.FC<{ initial: Partial<ServiceItem>; onClose: () => vo
 
   const add = (kind: ExpenseKind, extra?: Partial<CostItem>) => set({ costItems: [...items, { id: newId(), kind, descricao: '', unidade: kind === 'mao_obra' ? 'diária' : kind === 'deslocamento' ? 'km' : 'un', quantidade: 1, custoUnitario: 0, ...extra }] });
 
+  // normas: texto livre, uma por linha (vira lista ao salvar)
+  const [normasTxt, setNormasTxt] = useState((initial.normas || []).join('\n'));
+  const [inspecoesTxt, setInspecoesTxt] = useState((initial.inspecoes || []).join('\n'));
   const save = () => {
     if (!s.nome?.trim()) { notify('Informe o nome do serviço.', 'error'); return; }
     if (invalid) { notify('A soma dos percentuais precisa ser menor que 100%.', 'error'); return; }
-    saveService(s);
-    notify('Serviço salvo no catálogo.');
+    const saved = saveService({ ...s, escopo: (s.escopo || '').trim() || undefined, normas: normasDeTexto(normasTxt), inspecoes: linhasDeTexto(inspecoesTxt), instrumentos: (s.instrumentos || []).filter(i => i.nome.trim() || i.imagem || i.descricao?.trim() || i.ensaio?.trim()) });
+    notify(`Serviço ${saved.codigo} salvo no catálogo.`);
+    onSaved?.(saved);
     onClose();
   };
 
@@ -100,7 +118,47 @@ const ServiceEditor: React.FC<{ initial: Partial<ServiceItem>; onClose: () => vo
         <Field label="Situação">
           <select className={inputCls} value={s.ativo === false ? '0' : '1'} onChange={e => set({ ativo: e.target.value === '1' })}><option value="1">Ativo</option><option value="0">Inativo</option></select>
         </Field>
-        <Field label="Descrição (vai para o orçamento)" className="md:col-span-4"><input className={inputCls} value={s.descricao} onChange={e => set({ descricao: e.target.value })} /></Field>
+        <Field label="Categoria">
+          <select className={inputCls} value={s.categoria || ''} onChange={e => set({ categoria: e.target.value || undefined })}>
+            <option value="">Sem categoria</option>
+            {[...SERVICE_CATEGORIES, ...(s.categoria && !(SERVICE_CATEGORIES as readonly string[]).includes(s.categoria) ? [s.categoria] : [])].map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </Field>
+        <Field label="Descrição (vai para o orçamento)" className="md:col-span-3"><input className={inputCls} value={s.descricao} onChange={e => set({ descricao: e.target.value })} /></Field>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
+        <div className="lg:col-span-2 p-3 rounded-xl border border-slate-200 bg-slate-50">
+          <h4 className="font-bold text-xs text-slate-800">Objetivo / escopo (proposta completa)</h4>
+          <p className="text-[11px] text-slate-500 mb-2">Texto do "Objetivo" da proposta: o que o serviço visa e o que será entregue (laudo, ART, relatório...). Pode ser ajustado em cada orçamento.</p>
+          <textarea rows={6} className={`${inputCls} resize-y`} value={s.escopo || ''} onChange={e => set({ escopo: e.target.value })}
+            placeholder="Ex.: Este orçamento visa realizar a manutenção preventiva, limpeza, lubrificação e reaperto dos componentes de alta e baixa tensão da subestação, bem como os ensaios elétricos dos equipamentos, com elaboração de laudo técnico e ART." />
+        </div>
+        <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+          <h4 className="font-bold text-xs text-slate-800">Foto de capa</h4>
+          <p className="text-[11px] text-slate-500 mb-2">Aparece na capa da proposta completa.</p>
+          <CapaPicker value={s.capa} onChange={capa => set({ capa })} />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
+        <div className="lg:col-span-2 p-3 rounded-xl border border-slate-200 bg-slate-50">
+          <h4 className="font-bold text-xs text-slate-800">Descritivo dos serviços que serão executados</h4>
+          <p className="text-[11px] text-slate-500 mb-2">Uma linha por item. Linha sem traço = equipamento/grupo; linha começando com "-" = etapa desse grupo.</p>
+          <textarea rows={10} className={`${inputCls} resize-y font-mono text-xs`} value={inspecoesTxt} onChange={e => setInspecoesTxt(e.target.value)}
+            placeholder={'Disjuntor de média tensão (13,8 kV)\n- Ensaio de isolação dos polos\n- Ensaio de resistência de contatos\n- Reaperto e lubrificação das molas\nTransformador\n- Limpeza do transformador e das buchas\n- Ensaio de relação de transformação (TTR)'} />
+        </div>
+        <div className="p-3 rounded-xl border border-slate-200 bg-slate-50">
+          <h4 className="font-bold text-xs text-slate-800">Normas de referência</h4>
+          <p className="text-[11px] text-slate-500 mb-2">Uma por linha.</p>
+          <textarea rows={10} className={`${inputCls} resize-y`} value={normasTxt} onChange={e => setNormasTxt(e.target.value)} placeholder={'ABNT NBR 14039\nABNT NBR 5410\nNR-10'} />
+        </div>
+      </div>
+
+      <div className="mb-4 p-3 rounded-xl border border-slate-200 bg-slate-50">
+        <h4 className="font-bold text-xs text-slate-800">Ensaios e equipamentos utilizados</h4>
+        <p className="text-[11px] text-slate-500 mb-2">Para cada ensaio: o nome, o que ele verifica e o equipamento usado (nome, modelo, marca e foto). Clique em "Foto" para inserir a imagem (é reduzida para sincronizar).</p>
+        <ServiceInstruments value={s.instrumentos || []} onChange={v => set({ instrumentos: v })} />
       </div>
 
       <div className="mb-4 p-3 rounded-xl border border-slate-200 bg-slate-50">

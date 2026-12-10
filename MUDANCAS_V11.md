@@ -118,6 +118,36 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
   `NFSE_LAYOUT_PROD=20261124`.
 - O DANFSe é gerado no aparelho (a API oficial foi desativada), no leiaute do DANFSe v2.0 do
   Emissor Nacional; o documento fiscal é o XML.
+- **Dois modelos de proposta (PDF)**: no orçamento, "Modelo da proposta": Simplificada (itens, total
+  e as normas de referência citadas numa linha) ou Completa, no formato do orçamento detalhado da JVM
+  (ex.: 0133-2026): capa (título, foto de capa do serviço, cliente, A/C, data por extenso, engenheiro e
+  CREA); Dados da Empresa; Dados do Cliente; Objetivo; Ensaios e equipamento utilizado em cada ensaio
+  (nome, modelo, marca e foto); Descritivo dos serviços (grupos e etapas); Normas; Prazos; Validade;
+  Condições de pagamento com dados bancários; Composição do valor; Valor da proposta por extenso;
+  Aceite; e no fim Serviços executados (fotos), Clientes atendidos (logos) e Quem somos.
+  - Papel timbrado (imagem A4) vai de fundo em todas as páginas, com "Orçamento nº" e a página.
+  - Configurações → "Proposta completa": I.E., CEP, CREA da empresa, responsável técnico e CREA,
+    outros registros, frase padrão do objetivo, Quem somos e as imagens (timbrado, serviços
+    executados, clientes). As imagens ficam na coleção `proposalAssets` (não pesam nas configurações).
+  - Catálogo: Objetivo/escopo, Foto de capa, Descritivo ("Grupo" e "- etapa" por linha) e, em cada
+    equipamento, o ensaio, o que ele verifica, modelo e marca.
+  - Orçamento: A/C e Objetivo (vazio usa o do catálogo).
+- **Catálogo de serviços: categoria, normas e instrumentos**: cada serviço tem categoria
+  (Manutenção em Subestação, Qualidade de Energia, Termografia, SPDA e Aterramento... ou Outra),
+  normas de referência (uma por linha) e instrumentos utilizados (foto, nome e descrição). A foto é
+  reduzida no navegador (até 480 px, JPEG) e fica no próprio registro para sincronizar. A lista do
+  catálogo filtra por categoria e busca por norma/instrumento. "Salvar no catálogo" do orçamento copia
+  esses dados do serviço principal.
+- **Status do orçamento**: campo "Status" na lista e no editor: Aguardando aprovação, Aprovado, Em
+  andamento, Aguardando pagamento e Concluído. Antes de aprovar é "Aguardando aprovação"; escolher
+  outro aprova (confirma; cria a obra uma vez) e grava o andamento na obra (novo status de obra
+  "Aguardando pagamento"; datas de início/conclusão preenchidas). Não volta a "Aguardando aprovação"
+  depois de aprovado. Recusado/cancelado continuam pelos botões. O filtro da lista usa os mesmos status.
+- **Dados bancários e forma de pagamento**: contas (Cadastros → Contas / caixa) têm banco, agência,
+  conta, PIX e favorecido; uma pode ser a padrão das propostas. O orçamento escolhe a forma de
+  pagamento (à vista, 30/60/90 dias, outro prazo ou parcelado com nº de parcelas, 1ª parcela e
+  intervalo) e a conta cujos dados aparecem no PDF ("Condições de pagamento" + "Dados para
+  pagamento"). "Gerar parcelas" do orçamento aprovado já começa com essa forma e essa conta.
 - **NFS-e do orçamento**: botão "Emitir NFS-e" na lista de orçamentos e no editor. Abre a emissão
   já preenchida (tomador, serviço/códigos, descrição = título + itens, valor bruto + desconto do
   orçamento, nº do orçamento e do pedido de compra nas informações complementares); só conferir e
