@@ -11,6 +11,8 @@ import { exportAttendanceList, exportTrainingCertificates } from '../certificate
 import { formatCpf, formatDateBr, formatHours, isApprovedInClass, isValidCpf, newId, todayIso } from '../rules';
 import type { TrainingClass, TrainingClassStatus, TrainingParticipant } from '../types';
 import { alertError, btnPrimary, btnSecondary, cardCls, EmptyState, Field, inputCls, Modal } from './ui';
+import { CompanySelect } from './CompanySelect';
+import { companyLabel, companyOptionText, normalizeCompanyName } from '../companies';
 
 const STATUS_LABEL: Record<TrainingClassStatus, string> = {
   planejada: 'Planejada', em_andamento: 'Em andamento', concluida: 'Concluída', cancelada: 'Cancelada'
@@ -184,7 +186,9 @@ const ClassEditor: React.FC<{ turma: TrainingClass; onClose: () => void }> = ({ 
       if (r.error) return skipped.push(`linha ${r.line} (${r.name || 'sem nome'}): ${r.error}`);
       if (digits ? cpfs.has(digits) : names.has(normalizeText(r.name))) return skipped.push(`linha ${r.line} (${r.name}): já está na turma`);
       if (digits) cpfs.add(digits); else names.add(normalizeText(r.name));
-      added.push({ ...emptyParticipant(r.company), name: r.name, cpf: r.cpf, role: r.role, company: r.company, branch: r.branch, attendance: r.attendance, grade: r.grade });
+      // empresa da planilha/lista: o nome do cadastro quando reconhecida
+      const company = normalizeCompanyName(r.company, clients);
+      added.push({ ...emptyParticipant(company), name: r.name, cpf: r.cpf, role: r.role, company, branch: r.branch, attendance: r.attendance, grade: r.grade });
     });
     set('participants', [...current, ...added]);
     const needGrade = course?.minGrade !== undefined && course?.minGrade !== null && added.some(p => p.grade === undefined);
@@ -212,7 +216,10 @@ const ClassEditor: React.FC<{ turma: TrainingClass; onClose: () => void }> = ({ 
   const set = <K extends keyof TrainingClass>(k: K, v: TrainingClass[K]) => setT(prev => ({ ...prev, [k]: v }));
   const courses = getCourses().filter(c => c.active || c.id === turma.courseId);
   const instructors = getInstructors().filter(i => i.active || turma.instructorIds.includes(i.id));
-  const clients = useMemo(() => DielectricStorageService.getClients(currentCompanyId(), 'treinamentos'), []);
+  // empresas cadastradas em Clientes do módulo Treinamentos, pelo nome do cadastro (razão social)
+  const clients = useMemo(() => DielectricStorageService.getClients(currentCompanyId(), 'treinamentos')
+    .filter(c => companyLabel(c))
+    .sort((a, b) => companyLabel(a).localeCompare(companyLabel(b), 'pt-BR')), []);
   const course = getCourse(t.courseId);
 
   const chooseCourse = (id: string) => {
@@ -222,11 +229,11 @@ const ClassEditor: React.FC<{ turma: TrainingClass; onClose: () => void }> = ({ 
 
   const chooseClient = (id: string) => {
     const c = clients.find(x => x.id === id);
-    const name = c ? (c.nomeFantasia || c.razaoSocial) : '';
+    const name = c ? companyLabel(c) : '';
     setT(prev => ({
       ...prev, clientId: id, clientName: name,
-      // alunos sem empresa informada passam a ser do cliente escolhido
-      participants: prev.participants.map(p => (!p.company || p.company === prev.clientName ? { ...p, company: name } : p))
+      // alunos sem empresa informada (ou com a do cliente anterior) passam a ser do cliente escolhido
+      participants: prev.participants.map(p => (!p.company || p.company === prev.clientName || (!!prev.clientName && normalizeCompanyName(p.company, clients) === normalizeCompanyName(prev.clientName, clients)) ? { ...p, company: name } : p))
     }));
   };
 
@@ -267,7 +274,8 @@ const ClassEditor: React.FC<{ turma: TrainingClass; onClose: () => void }> = ({ 
     }
     if (toCancel.length && !window.confirm(`Salvar a turma e cancelar ${toCancel.length} certificado(s)? O validador do QR Code passará a mostrá-lo(s) como CANCELADO.`)) return;
 
-    const saved = saveClass({ ...t, id: t.id || newId('tur'), className: t.className?.trim() || undefined, endDate: t.endDate || t.startDate, workloadHours: Number(t.workloadHours) || course.workloadHours, participants });
+    const client = t.clientId ? clients.find(c => c.id === t.clientId) : undefined;
+    const saved = saveClass({ ...t, clientName: client ? companyLabel(client) : t.clientName, id: t.id || newId('tur'), className: t.className?.trim() || undefined, endDate: t.endDate || t.startDate, workloadHours: Number(t.workloadHours) || course.workloadHours, participants });
     // dados da turma (datas, local, carga, instrutores, curso…) vão para os certificados já emitidos
     const cancelIds = new Set(toCancel.map(c => c.id));
     const edited = new Map(toUpdate.filter(Boolean).map(c => [c!.id, c!]));
@@ -332,7 +340,7 @@ const ClassEditor: React.FC<{ turma: TrainingClass; onClose: () => void }> = ({ 
         <Field label="Cliente (empresa contratante)" className="sm:col-span-2">
           <select className={inputCls} value={t.clientId || ''} onChange={e => chooseClient(e.target.value)}>
             <option value="">Turma aberta / sem cliente</option>
-            {clients.map(c => <option key={c.id} value={c.id}>{c.nomeFantasia || c.razaoSocial}</option>)}
+            {clients.map(c => <option key={c.id} value={c.id}>{companyOptionText(c)}</option>)}
           </select>
         </Field>
         <div className="sm:col-span-4">
@@ -382,7 +390,7 @@ const ClassEditor: React.FC<{ turma: TrainingClass; onClose: () => void }> = ({ 
                 <div key={p.id} className={`grid grid-cols-2 sm:grid-cols-12 gap-2 items-end p-2 rounded-xl border ${p.certificateId ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200'}`}>
                   <Field label={`${idx + 1}. Nome`} className="col-span-2 sm:col-span-3"><input className={inputCls} value={p.name} onChange={e => setP(p.id, { name: e.target.value })} /></Field>
                   <Field label="CPF" className="sm:col-span-2"><input className={`${inputCls} ${cpfBad ? 'border-red-400' : ''}`} value={p.cpf} onChange={e => setP(p.id, { cpf: e.target.value })} onBlur={e => setP(p.id, { cpf: formatCpf(e.target.value) })} inputMode="numeric" /></Field>
-                  <Field label="Empresa" className="sm:col-span-3"><input className={inputCls} value={p.company || ''} onChange={e => setP(p.id, { company: e.target.value })} /></Field>
+                  <Field label="Empresa" className="sm:col-span-3"><CompanySelect value={p.company || ''} onChange={company => setP(p.id, { company })} /></Field>
                   <Field label="Filial" className="sm:col-span-2"><input className={inputCls} value={p.branch || ''} placeholder="Cidade/UF" onChange={e => setP(p.id, { branch: e.target.value })} /></Field>
                   <Field label="Presença %" className="sm:col-span-2"><input type="number" min={0} max={100} className={inputCls} value={p.attendance} onChange={e => setP(p.id, { attendance: Number(e.target.value) })} /></Field>
                   <div className="col-span-2 sm:col-span-12 flex items-center gap-1 justify-end -mt-1">

@@ -9,6 +9,7 @@ import {
 import { formatDateBr, todayIso } from '../rules';
 import type { TrainingCertificate } from '../types';
 import { alertError, btnPrimary, btnSecondary, Field, inputCls, Modal } from './ui';
+import { CompanySelect, useTrainingCompanies } from './CompanySelect';
 
 const STATUS_UI = {
   ok: { label: 'Emitir', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200', icon: CheckCircle2 },
@@ -37,7 +38,8 @@ export const ImportCertificatesDialog: React.FC<{
   const [result, setResult] = useState<{ certificates: TrainingCertificate[]; classes: number; skipped: number } | null>(null);
   const [downloading, setDownloading] = useState(false);
 
-  const rows = useMemo(() => raw ? buildImportRows(raw, { courses: getCourses(), instructors: getInstructors(), defaults, existing: getCertificates() }) : [], [raw, defaults]);
+  const companies = useTrainingCompanies();
+  const rows = useMemo(() => raw ? buildImportRows(raw, { courses: getCourses(), instructors: getInstructors(), defaults, existing: getCertificates(), clients: companies }) : [], [raw, defaults, companies]);
   const counts = rows.reduce((acc, r) => { acc[rowStatus(r)]++; return acc; }, { ok: 0, reprovado: 0, erro: 0 });
   const groups = useMemo(() => groupImportRows(rows), [rows]);
   const shown = filter === 'todas' ? rows : rows.filter(r => rowStatus(r) === filter);
@@ -160,6 +162,11 @@ export const ImportCertificatesDialog: React.FC<{
           <Field label="Início"><input type="date" className={inputCls} value={defaults.startDate} onChange={e => setDefaults({ ...defaults, startDate: e.target.value })} /></Field>
           <Field label="Término"><input type="date" className={inputCls} value={defaults.endDate} min={defaults.startDate} onChange={e => setDefaults({ ...defaults, endDate: e.target.value })} /></Field>
           <Field label="Local" className="sm:col-span-2"><input className={inputCls} value={defaults.location} onChange={e => setDefaults({ ...defaults, location: e.target.value })} placeholder="Cidade/UF ou endereço" /></Field>
+          <Field label="Empresa dos colaboradores" className="sm:col-span-2"
+            hint={defaults.company ? 'Vale para todos os alunos (a coluna da planilha é ignorada)' : 'A empresa da planilha é trocada pelo nome do cadastro quando reconhecida'}>
+            <CompanySelect value={defaults.company || ''} onChange={company => setDefaults(d => ({ ...d, company }))}
+              emptyLabel="Usar a da planilha (coluna Colaborador da Empresa)" allowOther={false} />
+          </Field>
           <Field label="Filial (se vazia na planilha)" className="sm:col-span-2"><input className={inputCls} value={defaults.branch || ''} onChange={e => setDefaults({ ...defaults, branch: e.target.value })} placeholder="Cidade/UF — local junto à data do certificado" /></Field>
           <Field label="Presença (%)"><input type="number" min={0} max={100} className={inputCls} value={defaults.attendance ?? ''} onChange={e => setDefaults({ ...defaults, attendance: e.target.value === '' ? undefined : Number(e.target.value) })} /></Field>
           <Field label={defaultCourse?.minGrade !== undefined ? `Nota * (mínima ${defaultCourse.minGrade})` : 'Nota'} hint="0 a 10">

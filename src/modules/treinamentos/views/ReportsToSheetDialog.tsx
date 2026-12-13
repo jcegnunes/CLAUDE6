@@ -12,6 +12,7 @@ import {
 import { normalizeText } from '../spreadsheetImport';
 import { formatDateBr, todayIso } from '../rules';
 import { alertError, btnPrimary, btnSecondary, cardCls, Field, inputCls } from './ui';
+import { CompanySelect } from './CompanySelect';
 import { ImportCertificatesDialog } from './ImportCertificatesDialog';
 
 /** Primeira aba (ou o CSV) em que o leitor encontra as colunas esperadas. */
@@ -156,7 +157,7 @@ const ReportsToSheet: React.FC<{ onUse: UseRecords }> = ({ onUse }) => {
 
   const fileName = `Emissao_certificados_${(company.trim() || 'relatorio').replace(/[^\p{L}\p{N}]+/gu, '_')}_${todayIso()}.xlsx`;
   /** A empresa vai em "Colaborador da Empresa" de todas as linhas: em branco, os certificados saem sem empresa. */
-  const companyRef = useRef<HTMLInputElement | null>(null);
+  const companyRef = useRef<HTMLSelectElement | null>(null);
   const [companyWarned, setCompanyWarned] = useState(false);
   const checkCompany = () => {
     if (company.trim()) return true;
@@ -245,9 +246,9 @@ const ReportsToSheet: React.FC<{ onUse: UseRecords }> = ({ onUse }) => {
       {report && view === 'emissao' && (
         <>
           <Field label="Colaborador da Empresa (empresa dos alunos) *" className="mt-3" hint="Sai na coluna Colaborador da Empresa de todas as linhas e no certificado">
-            <input ref={companyRef} className={`${inputCls} ${!company.trim() ? `border-amber-400 ${companyWarned ? 'ring-2 ring-amber-300' : ''}` : ''}`}
-              value={company} onChange={e => setCompany(e.target.value)} placeholder="Ex.: Escamax Elevadores Ltda" />
-            {!company.trim() && <p className="text-[11px] text-amber-700 mt-1">Nome da empresa em branco: preencha antes de gerar a planilha.</p>}
+            <CompanySelect ref={companyRef} className={!company.trim() ? `border-amber-400 ${companyWarned ? 'ring-2 ring-amber-300' : ''}` : ''}
+              value={company} onChange={setCompany} emptyLabel="Escolha a empresa cadastrada…" />
+            {!company.trim() && <p className="text-[11px] text-amber-700 mt-1">Empresa não escolhida: escolha antes de gerar a planilha.</p>}
           </Field>
 
           <div className="mt-4">

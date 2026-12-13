@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { Save } from 'lucide-react';
-import { DielectricStorageService } from '../../../services/syncEngine';
 import {
-  certificateInstructors, courseSnapshot, currentCompanyId, getCertificates, getClass, getCourse, getCourses, getInstructors,
+  certificateInstructors, courseSnapshot, getCertificates, getClass, getCourse, getCourses, getInstructors,
   saveCertificate, saveClass
 } from '../repository';
 import { computeExpiryDate, formatCpf, isValidCpf } from '../rules';
 import type { TrainingCertificate, TrainingModality } from '../types';
 import { alertError, btnPrimary, btnSecondary, Field, inputCls, Modal } from './ui';
+import { CompanySelect } from './CompanySelect';
 
 const MODALITIES: Array<{ id: TrainingModality; label: string }> = [
   { id: 'presencial', label: 'Presencial' },
@@ -25,7 +25,6 @@ const numOrUndef = (v: string) => (v.trim() === '' ? undefined : Number(v.replac
 export const EditCertificate: React.FC<{ cert: TrainingCertificate; onClose: () => void; onSaved: (c: TrainingCertificate) => void }> = ({ cert, onClose, onSaved }) => {
   const courses = getCourses().filter(c => c.active || c.id === cert.courseId);
   const instructors = getInstructors().filter(i => i.active || cert.instructorIds.includes(i.id));
-  const clients = DielectricStorageService.getClients(currentCompanyId(), 'treinamentos');
   const turma = cert.classId ? getClass(cert.classId) : undefined;
 
   const [courseId, setCourseId] = useState(cert.courseId);
@@ -127,9 +126,8 @@ export const EditCertificate: React.FC<{ cert: TrainingCertificate; onClose: () 
         <Field label="Nome do aluno *" className="sm:col-span-2"><input className={inputCls} value={name} onChange={e => setName(e.target.value)} /></Field>
         <Field label="CPF"><input className={inputCls} value={cpf} onChange={e => setCpf(e.target.value)} onBlur={e => setCpf(e.target.value ? formatCpf(e.target.value) : '')} inputMode="numeric" /></Field>
         <Field label="Função"><input className={inputCls} value={role} onChange={e => setRole(e.target.value)} /></Field>
-        <Field label="Empresa">
-          <input className={inputCls} value={company} onChange={e => setCompany(e.target.value)} list="trn-clientes-edit" />
-          <datalist id="trn-clientes-edit">{clients.map(c => <option key={c.id} value={c.nomeFantasia || c.razaoSocial} />)}</datalist>
+        <Field label="Empresa" hint="Cadastradas em Clientes do módulo Treinamentos">
+          <CompanySelect value={company} onChange={setCompany} />
         </Field>
         <Field label="Filial"><input className={inputCls} value={branch} onChange={e => setBranch(e.target.value)} placeholder="Cidade/UF" /></Field>
         <Field label="Início *"><input type="date" className={inputCls} value={startDate} onChange={e => { setStartDate(e.target.value); if (endDate < e.target.value) { setEndDate(e.target.value); recomputeExpiry(e.target.value, courseId); } }} /></Field>

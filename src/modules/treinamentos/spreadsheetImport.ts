@@ -4,6 +4,7 @@
  */
 import { formatCpf, isParticipantApproved, isValidCpf, onlyDigits } from './rules';
 import type { TrainingCertificate, TrainingCourse, TrainingInstructor } from './types';
+import { matchRegisteredCompany, normalizeCompanyName, type RegisteredCompany } from './companies';
 
 /**
  * Colunas do modelo: Nome, CPF, Colaborador da Empresa e Filial. Curso, datas, local,
@@ -114,6 +115,8 @@ export interface ImportDefaults {
   location?: string;
   /** Filial padrão (quando a coluna Filial está vazia) */
   branch?: string;
+  /** Empresa cadastrada escolhida para todos (substitui a coluna da planilha) */
+  company?: string;
   instructorIds: string[];
 }
 
@@ -144,7 +147,9 @@ export const rowStatus = (r: ImportRow): ImportStatus => (r.errors.length ? 'err
 /** Converte as linhas lidas da planilha (objetos por cabeçalho) e valida. */
 export function buildImportRows(
   raw: Array<Record<string, unknown>>,
-  ctx: { courses: TrainingCourse[]; instructors: TrainingInstructor[]; defaults: ImportDefaults; existing: TrainingCertificate[] }
+  ctx: { courses: TrainingCourse[]; instructors: TrainingInstructor[]; defaults: ImportDefaults; existing: TrainingCertificate[];
+    /** Empresas cadastradas no módulo: a empresa da planilha passa a ser o nome do cadastro */
+    clients?: RegisteredCompany[] }
 ): ImportRow[] {
   const seen = new Set<string>();
   const rows: ImportRow[] = [];
@@ -188,6 +193,11 @@ export function buildImportRows(
     if (ins.unknown.length) errors.push(`Instrutor não cadastrado: ${ins.unknown.join(', ')}`);
     if (!ins.ids.length && !ins.unknown.length) warnings.push('Sem instrutor');
     if (!cpf) warnings.push('Sem CPF');
+    // empresa: a escolhida para todos; senão a da planilha, trocada pelo nome do cadastro quando reconhecida
+    const companyText = String(v.company ?? '').trim();
+    const fixedCompany = ctx.defaults.company?.trim() || '';
+    const company = fixedCompany || normalizeCompanyName(companyText, ctx.clients || []);
+    if (!fixedCompany && companyText && ctx.clients?.length && !matchRegisteredCompany(companyText, ctx.clients)) warnings.push(`Empresa não cadastrada: ${companyText}`);
 
     // mesma pessoa: pelo CPF; sem CPF, pelo nome
     if (course && startDate && (cpf || name)) {
@@ -206,7 +216,7 @@ export function buildImportRows(
 
     const approved = !!course && isParticipantApproved({ id: '', name, cpf, attendance, grade }, course);
     rows.push({
-      line: idx + 2, name, cpf, role: String(v.role ?? '').trim(), company: String(v.company ?? '').trim(),
+      line: idx + 2, name, cpf, role: String(v.role ?? '').trim(), company,
       branch: String(v.branch ?? '').trim() || ctx.defaults.branch || '',
       course, startDate, endDate, workloadHours, location, attendance, grade, instructorIds: ins.ids,
       errors, warnings, approved

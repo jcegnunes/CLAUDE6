@@ -46,6 +46,15 @@ describe('Relatório de certificados emitidos — filtros', () => {
     expect(filterIssuedCertificates(CERTS, { company: 'Beta S.A.', includeCancelled: true })).toHaveLength(2);
   });
 
+  it('empresa do cadastro: encontra também o nome fantasia e outras grafias dela', () => {
+    const acme = { id: 'cli-a', razaoSocial: 'ACME COMERCIO LTDA', nomeFantasia: 'Acme Ltda', cnpj: '' };
+    const extra = [...CERTS, cert({ participantName: 'Rita', participantCompany: 'ACME COMERCIO LTDA', issueDate: '2026-05-01' })];
+    expect(filterIssuedCertificates(extra, { company: 'ACME COMERCIO LTDA' }, [acme]).map(c => c.participantName))
+      .toEqual(['Rita', 'Maria da Silva', 'Maria da Silva']);
+    // sem o cadastro: só o mesmo nome
+    expect(filterIssuedCertificates(extra, { company: 'ACME COMERCIO LTDA' })).toHaveLength(1);
+  });
+
   it('filtra só pelo ano ou por mês e ano; mês sem ano é ignorado', () => {
     expect(filterIssuedCertificates(CERTS, { year: '2026' })).toHaveLength(3);
     expect(filterIssuedCertificates(CERTS, { year: '2025' })).toHaveLength(1);

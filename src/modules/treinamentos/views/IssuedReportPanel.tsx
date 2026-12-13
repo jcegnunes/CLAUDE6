@@ -4,12 +4,14 @@ import { BarChart3, Download, FileSpreadsheet, Loader2, X } from 'lucide-react';
 import { saveFileLocally } from '../../../utils/nativeFileSaver';
 import { getCertificates } from '../repository';
 import {
-  companyOptions, filterIssuedCertificates, groupIssuedCertificates, issuedCsv, issuedReportFileName, issuedRow,
+  filterIssuedCertificates, groupIssuedCertificates, issuedCsv, issuedReportFileName, issuedRow,
   ISSUED_COLUMNS, MONTH_NAMES, participantOptions, summarizeIssued, yearOptions,
   type IssuedGroupBy, type IssuedReportFilter
 } from '../issuedReport';
 import { certificateSituation, todayIso } from '../rules';
 import { btnPrimary, btnSecondary, cardCls, EmptyState, Field, inputCls, SituationBadge } from './ui';
+import { useTrainingCompanies } from './CompanySelect';
+import { companyLabel, companyOptionText } from '../companies';
 
 const GROUP_LABEL: Record<IssuedGroupBy, string> = { empresa: 'Empresa', curso: 'Treinamento', mes: 'Mês de emissão', colaborador: 'Colaborador' };
 /** Linhas mostradas na tela (PDF e CSV levam todas). */
@@ -22,10 +24,11 @@ export const IssuedReportPanel: React.FC = () => {
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
 
   const all = getCertificates();
-  const companies = useMemo(() => companyOptions(all), [all]);
+  // só as empresas cadastradas em Clientes do módulo Treinamentos
+  const companies = useTrainingCompanies();
   const years = useMemo(() => yearOptions(all), [all]);
   const people = useMemo(() => participantOptions(all), [all]);
-  const list = useMemo(() => filterIssuedCertificates(all, filter), [all, filter]);
+  const list = useMemo(() => filterIssuedCertificates(all, filter, companies), [all, filter, companies]);
   const summary = summarizeIssued(list);
   const groups = useMemo(() => groupIssuedCertificates(list, groupBy), [list, groupBy]);
   const today = todayIso();
@@ -74,7 +77,7 @@ export const IssuedReportPanel: React.FC = () => {
           <Field label="Empresa">
             <select className={inputCls} value={filter.company} onChange={e => set({ company: e.target.value })}>
               <option value="">Todas</option>
-              {companies.map(c => <option key={c} value={c}>{c}</option>)}
+              {companies.map(c => <option key={c.id} value={companyLabel(c)}>{companyOptionText(c)}</option>)}
             </select>
           </Field>
           <Field label="Ano de emissão">

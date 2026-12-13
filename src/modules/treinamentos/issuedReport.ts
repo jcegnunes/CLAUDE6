@@ -5,6 +5,7 @@
  */
 import { certificateSituation, displayCompany, formatCpf, formatDateBr, onlyDigits, SITUATION_LABEL, todayIso } from './rules';
 import type { TrainingCertificate } from './types';
+import { matchRegisteredCompany, type RegisteredCompany } from './companies';
 
 export const NO_COMPANY_LABEL = 'Sem empresa';
 export const MONTH_NAMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -67,10 +68,17 @@ export function monthLabel(key: string): string {
   return y && name ? `${name}/${y}` : 'Sem data';
 }
 
-export function filterIssuedCertificates(certs: TrainingCertificate[], f: IssuedReportFilter): TrainingCertificate[] {
+/**
+ * @param clients empresas cadastradas no módulo: a empresa escolhida no filtro
+ * também encontra os certificados com o nome fantasia ou outra grafia dela.
+ */
+export function filterIssuedCertificates(certs: TrainingCertificate[], f: IssuedReportFilter, clients: RegisteredCompany[] = []): TrainingCertificate[] {
   const q = fold(f.participant || '');
   const digits = (f.participant || '').replace(/\D/g, '');
   const company = fold(f.company || '');
+  const registered = f.company ? matchRegisteredCompany(f.company, clients) : undefined;
+  const sameCompany = (c: TrainingCertificate) => fold(certificateCompany(c)) === company
+    || (!!registered && !!matchRegisteredCompany(c.participantCompany || '', [registered]));
   const year = (f.year || '').trim();
   const month = year && f.month ? String(Number(f.month)).padStart(2, '0') : '';
   return certs.filter(c => {
@@ -80,7 +88,7 @@ export function filterIssuedCertificates(certs: TrainingCertificate[], f: Issued
       const byCpf = digits.length >= 3 && onlyDigits(c.participantCpf || '').includes(digits);
       if (!byName && !byCpf) return false;
     }
-    if (company && fold(certificateCompany(c)) !== company) return false;
+    if (company && !sameCompany(c)) return false;
     const issue = issueMonthKey(c);
     if (year && issue.slice(0, 4) !== year) return false;
     if (month && issue.slice(5, 7) !== month) return false;

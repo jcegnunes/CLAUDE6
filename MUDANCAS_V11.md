@@ -222,9 +222,23 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
 ## Treinamentos — Relatórios (certificados emitidos)
 
 - Novo item **Relatórios** no menu do módulo Treinamentos (abaixo de "Emissão por relatórios"), com o relatório dos **certificados emitidos**.
-- Filtros: **colaborador** (nome ou CPF, com sugestões), **empresa** (as empresas dos certificados; "Sem empresa" para os que não têm), **ano** e **mês** de emissão (só o ano, ou mês e ano; o mês fica bloqueado até escolher o ano) e "Incluir certificados cancelados" (fora por padrão). "Limpar filtros" volta tudo.
+- Filtros: **colaborador** (nome ou CPF, com sugestões), **empresa** (só as cadastradas em Clientes do módulo Treinamentos; encontra também os certificados com o nome fantasia ou outra grafia da empresa), **ano** e **mês** de emissão (só o ano, ou mês e ano; o mês fica bloqueado até escolher o ano) e "Incluir certificados cancelados" (fora por padrão). "Limpar filtros" volta tudo.
 - Mostra os totais (certificados, colaboradores, empresas, treinamentos e, com cancelados, quantos), os **totais por agrupamento** (empresa, treinamento, mês de emissão ou colaborador, com certificados e colaboradores distintos) e a lista: colaborador, CPF, empresa, treinamento, nº do certificado, emissão, validade e situação. A tela mostra até 500 linhas; PDF e planilha levam todas.
 - **Emitir PDF**: A4 paisagem no padrão do relatório analítico (logos e cor do Modelo do Certificado), com indicadores, totais por empresa, por curso e por mês e a lista completa. Arquivo `Certificados_emitidos_<ano[-mês]|todos>.pdf`.
 - **Planilha (CSV)**: separador ";" com BOM UTF-8 (abre direto no Excel), mesmas colunas da lista.
 - Grafias diferentes da mesma empresa só em maiúsculas/acentos ficam juntas; o mesmo CPF com ou sem máscara conta como um colaborador.
 - Novos: `src/modules/treinamentos/issuedReport.ts` (filtro, agrupamento, CSV), `issuedReportPdf.ts`, `views/IssuedReportPanel.tsx`; tela `TrainingIssuedReportView` (id `treinamentos_relatorio_emitidos`). Testes: `__tests__/issuedReport.test.ts`.
+
+## Treinamentos — Empresa do colaborador pelo cadastro de Clientes
+
+- Na **emissão individual** e na **edição do certificado**, o campo Empresa virou uma lista com as empresas cadastradas em Clientes do módulo Treinamentos. No certificado sai a **razão social** (a opção mostra também o nome fantasia). Há "Sem empresa" e "Outra empresa (não cadastrada)…", que abre um campo de texto. Um certificado antigo com o nome fantasia ou outra grafia de uma empresa cadastrada passa ao nome do cadastro ao salvar.
+- Na **importação por planilha** (Certificados → Importar planilha), o novo campo **Empresa dos colaboradores**:
+  - Com uma empresa escolhida, ela vale para todos os alunos e a coluna da planilha é ignorada.
+  - Em "Usar a da planilha", a empresa da coluna "Colaborador da Empresa" é trocada pelo nome do cadastro quando reconhecida (razão social, nome fantasia ou CNPJ, sem diferenciar maiúsculas, acentos e pontuação). As não reconhecidas aparecem na prévia como "Empresa não cadastrada: …".
+- Em **Emissão por relatórios**, o campo "Colaborador da Empresa" também passou a ser a lista do cadastro.
+- Novos: `companies.ts`, `views/CompanySelect.tsx`; `ImportDefaults.company` e `clients` em `buildImportRows`. Testes: `__tests__/companies.test.ts`.
+- **Turmas (Nova turma / editar)**:
+  - O campo "Cliente (empresa contratante)" mostra as empresas do cadastro pela razão social, com o nome fantasia entre parênteses, em ordem alfabética.
+  - A turma guarda a razão social como nome do cliente. As turmas antigas passam a ela quando forem salvas de novo.
+  - A empresa de cada aluno também é escolhida na lista do cadastro, com "Outra empresa" para digitar.
+  - Alunos incluídos por planilha ou lista colada ficam com o nome do cadastro quando a empresa é reconhecida.
