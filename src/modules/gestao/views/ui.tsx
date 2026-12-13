@@ -143,6 +143,13 @@ type Toast = { id: number; kind: 'ok' | 'error'; text: string };
 type Ask = { text: string; detail?: string; okLabel: string; danger?: boolean; resolve: (v: boolean) => void };
 let pushToast: (t: Omit<Toast, 'id'>) => void = () => {};
 let pushAsk: (a: Ask) => void = () => {};
+type LossAsk = { text: string; options: string[]; resolve: (v: { motivo: string; obs?: string } | null) => void };
+let pushLoss: (a: LossAsk) => void = () => {};
+
+/** Pede o motivo da perda (lista + observação). null = cancelou. */
+export function askLossReason(text: string, options: string[]): Promise<{ motivo: string; obs?: string } | null> {
+  return new Promise(resolve => pushLoss({ text, options, resolve }));
+}
 
 export function notify(text: string, kind: 'ok' | 'error' = 'ok'): void { pushToast({ text, kind }); }
 export function notifyError(err: unknown, prefix = 'Não foi possível concluir'): void {
@@ -156,6 +163,9 @@ export function confirmAsk(text: string, opts?: { detail?: string; okLabel?: str
 export const FeedbackHost: React.FC = () => {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [loss, setLoss] = useState<LossAsk | null>(null);
+  const [motivo, setMotivo] = useState('');
+  const [obs, setObs] = useState('');
   useEffect(() => {
     let seq = 0;
     pushToast = t => {
@@ -164,9 +174,11 @@ export const FeedbackHost: React.FC = () => {
       setTimeout(() => setToasts(list => list.filter(x => x.id !== id)), t.kind === 'error' ? 7000 : 3500);
     };
     pushAsk = a => setAsk(a);
-    return () => { pushToast = () => {}; pushAsk = () => {}; };
+    pushLoss = a => { setMotivo(''); setObs(''); setLoss(a); };
+    return () => { pushToast = () => {}; pushAsk = () => {}; pushLoss = () => {}; };
   }, []);
   const close = (v: boolean) => { ask?.resolve(v); setAsk(null); };
+  const closeLoss = (ok: boolean) => { loss?.resolve(ok && motivo ? { motivo, obs: obs.trim() || undefined } : null); setLoss(null); };
   return (
     <>
       <div className="fixed bottom-4 right-4 z-[80] flex flex-col gap-2 max-w-sm no-print">
@@ -185,6 +197,24 @@ export const FeedbackHost: React.FC = () => {
             <div className="flex justify-end gap-2 mt-5">
               <button type="button" className={btnSecondary} onClick={() => close(false)}>Cancelar</button>
               <button type="button" autoFocus className={ask.danger ? 'inline-flex items-center px-3 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl' : btnPrimary} onClick={() => close(true)}>{ask.okLabel}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {loss && (
+        <div className="fixed inset-0 z-[90] bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5" role="alertdialog">
+            <p className="font-bold text-sm text-slate-900 mb-3">{loss.text}</p>
+            <span className={labelCls}>Motivo da perda</span>
+            <select autoFocus className={inputCls} value={motivo} onChange={e => setMotivo(e.target.value)}>
+              <option value="">Escolha…</option>
+              {loss.options.map(o => <option key={o} value={o}>{o}</option>)}
+            </select>
+            <span className={`${labelCls} mt-3`}>Detalhes (opcional)</span>
+            <textarea rows={2} className={inputCls} value={obs} onChange={e => setObs(e.target.value)} placeholder="Ex.: concorrente fechou por R$ 12 mil; pediu prazo de 5 dias" />
+            <div className="flex justify-end gap-2 mt-5">
+              <button type="button" className={btnSecondary} onClick={() => closeLoss(false)}>Cancelar</button>
+              <button type="button" disabled={!motivo} className="inline-flex items-center px-3 py-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl" onClick={() => closeLoss(true)}>Marcar como perdido</button>
             </div>
           </div>
         </div>

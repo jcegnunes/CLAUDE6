@@ -1,5 +1,5 @@
 /** Manifesto do módulo Gestão Administrativa (lido pelo registro de módulos). */
-import { ArrowDownCircle, ArrowUpCircle, ArrowLeftRight, BarChart3, Briefcase, Wallet, Calculator, FileText, FolderOpen, HardHat, LayoutDashboard, ReceiptText, Settings } from 'lucide-react';
+import { Contact, ListTodo, Target, Handshake, ArrowDownCircle, ArrowUpCircle, ArrowLeftRight, BarChart3, Briefcase, Wallet, Calculator, FileText, FolderOpen, HardHat, LayoutDashboard, ReceiptText, Settings } from 'lucide-react';
 import { lazyView } from '../../utils/lazyView';
 import type { UserRole } from '../../types';
 import type { PlatformModule } from '../types';
@@ -12,7 +12,7 @@ export const GESTAO_MODULE_ID = 'gestao';
 export const gestaoModule: PlatformModule = {
   id: GESTAO_MODULE_ID,
   label: 'Gestão',
-  description: 'Orçamentos, precificação, contas a pagar e a receber, conciliação bancária, DRE e diárias de mão de obra.',
+  description: 'CRM comercial (funil, tarefas, cliente 360), orçamentos, precificação, contas a pagar e a receber, conciliação bancária, DRE e diárias de mão de obra.',
   icon: Briefcase,
   roles: ADM,
   // Clientes (cadastro da plataforma, só os do módulo Gestão) logo abaixo do Painel; sem Ordens de Serviço
@@ -20,6 +20,9 @@ export const gestaoModule: PlatformModule = {
   View: screen('GestaoDashboardScreen'),
   menuItems: [
     { id: 'gestao', label: 'Painel', icon: LayoutDashboard, roles: ADM, top: true },
+    { id: 'gestao_funil', label: 'Funil comercial', icon: Target, roles: ADM, section: 'comercial', View: screen('GestaoFunnelScreen') },
+    { id: 'gestao_tarefas', label: 'Tarefas e follow-ups', icon: ListTodo, roles: ADM, section: 'comercial', View: screen('GestaoTasksScreen') },
+    { id: 'gestao_cliente360', label: 'Cliente 360', icon: Contact, roles: ADM, section: 'comercial', View: screen('GestaoClient360Screen') },
     { id: 'gestao_orcamentos', label: 'Orçamentos', icon: FileText, roles: ADM, View: screen('GestaoQuotesScreen') },
     { id: 'gestao_precificacao', label: 'Precificação', icon: Calculator, roles: ADM, View: screen('GestaoPricingScreen') },
     { id: 'gestao_receber', label: 'Contas a receber', icon: ArrowUpCircle, roles: ADM, section: 'financeiro', View: screen('GestaoReceberScreen') },
@@ -32,6 +35,7 @@ export const gestaoModule: PlatformModule = {
     { id: 'gestao_cadastros', label: 'Cadastros', icon: FolderOpen, roles: ADM, View: screen('GestaoRegistersScreen') }
   ],
   menuSections: [
+    { id: 'comercial', label: 'Comercial (CRM)', icon: Handshake },
     { id: 'financeiro', label: 'Financeiro', icon: Wallet }
   ],
   settingsItems: [

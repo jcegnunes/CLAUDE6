@@ -25,7 +25,12 @@ const STATUS: Record<NfseStatus, { label: string; color: string }> = {
   cancelada: { label: 'Cancelada', color: 'slate' }
 };
 
-const errText = (n: Pick<NfseNote, 'erros'>) => (n.erros || []).map(e => [e.codigo, e.descricao].filter(Boolean).join(' - ')).join('\n');
+/** E0715 com "OfflineRevocation"/"RevocationStatusUnknown": a Sefin não alcançou a lista de revogação da ICP-Brasil (falha do lado dela). */
+const REVOGACAO_OFFLINE = 'O certificado está certo: a própria Sefin não conseguiu consultar a lista de revogação da cadeia ICP-Brasil (servidor de revogação fora do ar, do lado dela). Nada foi emitido; tente de novo mais tarde.';
+const errText = (n: Pick<NfseNote, 'erros'>) => (n.erros || []).map(e => {
+  const base = [e.codigo, e.descricao].filter(Boolean).join(' - ');
+  return e.codigo === 'E0715' && /OfflineRevocation|RevocationStatusUnknown/i.test(e.descricao || '') ? `${REVOGACAO_OFFLINE}\n\n${base}` : base;
+}).join('\n');
 
 export const NfseView: React.FC = () => {
   useGestaoData();

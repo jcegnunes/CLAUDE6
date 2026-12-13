@@ -11,7 +11,7 @@ import {
 } from '../../../../supabase/functions/_shared/nfse/dps.ts';
 import { gunzipB64 } from '../../../../supabase/functions/_shared/nfse/xmldsig.ts';
 import { batch } from '../store';
-import { active, getCollection, getSettings, host, quoteNfseCodes, removeRecord, upsertRecord } from '../repository';
+import { active, applyQuoteNfse, getCollection, getSettings, host, quoteNfseCodes, removeRecord, upsertRecord } from '../repository';
 import { docTotals, round2, todayIso } from '../rules';
 import { invoiceLabel, saveInvoice } from '../conciliacao/repo';
 import type { GClient, GestaoSettings, Invoice, NfseNote, NfseServico, NfseSettings, Quote } from '../types';
@@ -328,6 +328,8 @@ function recordResult(r: EmitResult, d: EmissionDraft, prev?: NfseNote): NfseNot
       const linked = upsertRecord('invoices', { ...inv, chaveAcesso: note.chave, nfseId: note.id } as Invoice);
       note = upsertRecord('nfse', { ...note, invoiceId: linked.id, entryId: note.entryId || linked.entryId });
     }
+    // nota de orçamento: status Aguardando pagamento e contas a receber pelo prazo do orçamento
+    if (note.status === 'autorizada' && note.quoteId) { applyQuoteNfse(note); note = active('nfse').find(x => x.id === note.id) || note; }
   });
   return note;
 }

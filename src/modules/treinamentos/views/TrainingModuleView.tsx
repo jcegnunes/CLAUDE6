@@ -11,9 +11,10 @@ import { CertificatesPanel } from './CertificatesPanel';
 import { CoursesPanel } from './CoursesPanel';
 import { ReportsToSheetPage } from './ReportsToSheetDialog';
 import { InstructorsPanel } from './InstructorsPanel';
+import { IssuedReportPanel } from './IssuedReportPanel';
 import { alertError, btnSecondary, cardCls } from './ui';
 
-type Tab = 'painel' | 'turmas' | 'certificados' | 'relatorios' | 'cursos' | 'instrutores';
+type Tab = 'painel' | 'turmas' | 'certificados' | 'relatorios' | 'emitidos' | 'cursos' | 'instrutores';
 type CertFilter = 'todos' | 'vencendo' | 'vencido';
 
 const TAB_TITLE: Record<Tab, string> = {
@@ -21,6 +22,7 @@ const TAB_TITLE: Record<Tab, string> = {
   turmas: 'Turmas',
   certificados: 'Certificados de treinamento',
   relatorios: 'Emissão por relatórios',
+  emitidos: 'Relatórios — certificados emitidos',
   cursos: 'Cursos',
   instrutores: 'Instrutores'
 };
@@ -94,6 +96,7 @@ const TrainingScreen: React.FC<{ tab: Tab }> = ({ tab }) => {
       {tab === 'turmas' && <ClassesPanel />}
       {tab === 'certificados' && <CertificatesPanel key={certFilter} initialFilter={certFilter} />}
       {tab === 'relatorios' && <ReportsToSheetPage />}
+      {tab === 'emitidos' && <IssuedReportPanel />}
       {tab === 'cursos' && <CoursesPanel />}
       {tab === 'instrutores' && <InstructorsPanel />}
     </div>
@@ -105,6 +108,7 @@ export const TrainingModuleView: React.FC = () => <TrainingScreen tab="painel" /
 export const TrainingClassesView: React.FC = () => <TrainingScreen tab="turmas" />;
 export const TrainingCertificatesView: React.FC = () => <TrainingScreen tab="certificados" />;
 export const TrainingReportsView: React.FC = () => <TrainingScreen tab="relatorios" />;
+export const TrainingIssuedReportView: React.FC = () => <TrainingScreen tab="emitidos" />;
 export const TrainingCoursesView: React.FC = () => <TrainingScreen tab="cursos" />;
 export const TrainingInstructorsView: React.FC = () => <TrainingScreen tab="instrutores" />;
 

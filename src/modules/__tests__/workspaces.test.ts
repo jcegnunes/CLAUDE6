@@ -35,7 +35,7 @@ describe('Módulos liberados por usuário', () => {
 
   it('Gestão: Clientes logo abaixo do Painel, sem Ordens de Serviço', () => {
     const w = getAvailableWorkspaces({}, { role: 'administrativo', allowedModules: null }).find(x => x.id === 'gestao')!;
-    expect(w.groups).toEqual(['mod-gestao-inicio', 'clientes', 'mod-gestao', 'mod-gestao-financeiro', 'sistema']);
+    expect(w.groups).toEqual(['mod-gestao-inicio', 'clientes', 'mod-gestao', 'mod-gestao-comercial', 'mod-gestao-financeiro', 'sistema']);
     expect(w.hiddenItems).toContain('service_orders');
     expect(w.home).toBe('gestao');
   });

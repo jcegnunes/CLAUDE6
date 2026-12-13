@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { Copy, FileSpreadsheet, FileText, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import {
   active, clientName, duplicateSheet, getCollection, getSettings, host, newSheetDraft, quoteFromSheet, realizedFromSale, removeRecord, saveSheet, saveSettings
+  , quoteLaborTotal
 } from '../repository';
 import { calcSheet, dateBr, docTotals, money, sheetProfit, type SheetCalc, type SheetProfitScenario, pct, realizedTotal, round2, SHEET_STATUS_LABEL } from '../rules';
 import { go } from '../nav';
@@ -123,6 +124,9 @@ export const SheetEditor: React.FC<{ initial: Partial<PricingSheet>; onClose: ()
   const c = calcSheet(s as PricingSheet);
   const quote = s.quoteId ? getCollection('quotes').find(x => x.id === s.quoteId && !x.deletedAt) : undefined;
   const saleId = s.saleId || quote?.saleId;
+  // diárias lançadas pela agenda (atividades com colaboradores ligadas a este orçamento)
+  const maoAgenda = s.quoteId ? quoteLaborTotal(s.quoteId) : 0;
+  const diariasAgenda = s.quoteId ? active('dailyLogs').filter(l => l.quoteId === s.quoteId && l.taskId).length : 0;
   const client = s.clientId ? host.findClient(s.clientId) : undefined;
   const realTotal = realizedTotal(r);
   const realReceita = c.totalNota - c.imposto; // valor da nota sem o imposto
@@ -267,10 +271,12 @@ export const SheetEditor: React.FC<{ initial: Partial<PricingSheet>; onClose: ()
       <ProfitSection c={c} p={p} onLucroMinimo={v => setPct({ lucroMinimo: v })} />
 
       <Section color="#FEF2CB" title="Despesas realizadas"
-        right={saleId ? <button type="button" className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 normal-case" onClick={() => { setReal(realizedFromSale(saleId, r)); notify('Valores trazidos da obra (diárias e contas a pagar vinculadas ao orçamento).'); }}><RefreshCw className="w-3.5 h-3.5" /> Trazer da obra</button> : undefined}>
+        right={saleId ? <button type="button" className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 normal-case" onClick={() => { setReal(realizedFromSale(saleId, r, s.quoteId)); notify('Valores trazidos da obra (diárias e contas a pagar vinculadas ao orçamento).'); }}><RefreshCw className="w-3.5 h-3.5" /> Trazer da obra</button>
+          : s.quoteId && maoAgenda !== r.maoObraTerceira ? <button type="button" className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 normal-case" onClick={() => setReal({ maoObraTerceira: maoAgenda })}><RefreshCw className="w-3.5 h-3.5" /> Atualizar mão de obra da agenda</button> : undefined}>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
           <label><Lbl>Total dos materiais</Lbl><MoneyInput value={r.materiais} onChange={v => setReal({ materiais: v })} /></label>
-          <label><Lbl>Mão de obra terceira</Lbl><MoneyInput value={r.maoObraTerceira} onChange={v => setReal({ maoObraTerceira: v })} /></label>
+          <label><Lbl>Mão de obra terceira</Lbl><MoneyInput value={r.maoObraTerceira} onChange={v => setReal({ maoObraTerceira: v })} />
+            {diariasAgenda > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">{diariasAgenda} diária(s) da agenda: {money(maoAgenda)}</span>}</label>
           <label><Lbl>Mão de obra engenharia</Lbl><MoneyInput value={r.maoObraEngenharia} onChange={v => setReal({ maoObraEngenharia: v })} /></label>
           <label><Lbl>Despesas operacionais</Lbl><MoneyInput value={r.despesasOperacionais} onChange={v => setReal({ despesasOperacionais: v })} /></label>
         </div>

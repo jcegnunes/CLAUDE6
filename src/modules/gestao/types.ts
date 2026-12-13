@@ -253,6 +253,11 @@ export interface Quote extends BaseRecord {
   contato?: string;
   /** objetivo da proposta completa (vazio: escopo dos serviços do catálogo) */
   objetivo?: string;
+  /** oportunidade do funil comercial */
+  opportunityId?: string;
+  /** motivo da reprovação (perda) */
+  motivoPerda?: string;
+  motivoPerdaObs?: string;
   /** códigos da NFS-e deste orçamento (senão, os do serviço do catálogo de maior valor) */
   nfse?: ServiceNfseCodes;
   /** Obra (registro interno de execução/financeiro) criada ao aprovar */
@@ -298,6 +303,8 @@ export interface FinanceEntry extends BaseRecord {
   saleId?: string;
   payrollId?: string;
   documento?: string; // NF, boleto...
+  /** NFS-e que gerou a parcela (emitida a partir do orçamento) */
+  nfseId?: string;
   parcela?: string; // "1/3"
   valor: number;
   vencimento: string;
@@ -327,6 +334,10 @@ export interface DailyLog extends BaseRecord {
   adicionais: number; // outros: hora extra, bônus
   descontos: number; // adiantamentos, faltas
   saleId?: string; // obra/serviço onde trabalhou
+  /** orçamento da atividade da agenda que gerou a diária */
+  quoteId?: string;
+  /** atividade da agenda que gerou a diária */
+  taskId?: string;
   descricao: string;
   /** Fechamento em que foi paga */
   payrollId?: string;
@@ -368,7 +379,7 @@ export interface GestaoSettings {
   quoteValidadeDias: number;
   quoteCondicoes: string;
   quoteObservacoes: string;
-  counters: { orcamento: number; venda: number; fechamento: number; servico: number; precificacao?: number };
+  counters: { orcamento: number; venda: number; fechamento: number; servico: number; precificacao?: number; oportunidade?: number };
   /** Valores padrão das novas fichas de precificação */
   sheetRef: SheetRefValues;
   sheetPct: SheetPercents;
@@ -479,6 +490,11 @@ export interface GestaoData {
   recurring: RecurringRule[];
   nfse: NfseNote[];
   proposalAssets: ProposalAsset[];
+  opportunities: Opportunity[];
+  contacts: Contact[];
+  interactions: Interaction[];
+  tasks: CrmTask[];
+  onCall: OnCallSchedule[];
 }
 
 export type CollectionName = keyof GestaoData;
@@ -607,5 +623,113 @@ export interface RecurringRule extends BaseRecord {
   inicio: string; // aaaa-mm (primeiro mês)
   fim?: string; // aaaa-mm (último mês), vazio = sem fim
   ativo: boolean;
+  observacoes?: string;
+}
+
+// ------------------------------------------------------------------ CRM (comercial)
+
+/** Etapas do funil comercial. */
+export type OpportunityStage = 'contato' | 'visita' | 'proposta' | 'negociacao' | 'ganho' | 'perdido';
+export type LeadOrigin = 'indicacao' | 'cliente_recorrente' | 'site' | 'whatsapp' | 'telefone' | 'redes_sociais' | 'licitacao' | 'prospeccao' | 'outro';
+
+/** Oportunidade de venda (antes e durante o orçamento). */
+export interface Opportunity extends BaseRecord {
+  numero: string;
+  titulo: string;
+  clientId?: string;
+  /** lead ainda sem cadastro de cliente (nome/empresa) */
+  prospect?: string;
+  prospectContato?: string;
+  contatoId?: string;
+  origem?: LeadOrigin;
+  etapa: OpportunityStage;
+  valorPrevisto: number;
+  /** % de chance (vazio = padrão da etapa) */
+  probabilidade?: number;
+  previsaoFechamento?: string;
+  categoria?: string;
+  responsavel?: string;
+  motivoPerda?: string;
+  motivoPerdaObs?: string;
+  /** data em que virou ganho/perdido */
+  fechadaEm?: string;
+  observacoes?: string;
+}
+
+/** Contato (pessoa) de um cliente. */
+export interface Contact extends BaseRecord {
+  clientId: string;
+  nome: string;
+  cargo?: string;
+  telefone?: string;
+  whatsapp?: string;
+  email?: string;
+  principal?: boolean;
+  observacoes?: string;
+}
+
+export type InteractionKind = 'ligacao' | 'whatsapp' | 'email' | 'visita' | 'reuniao' | 'nota';
+
+/** Registro de contato com o cliente (histórico). */
+export interface Interaction extends BaseRecord {
+  tipo: InteractionKind;
+  /** data e hora (ISO) */
+  data: string;
+  resumo: string;
+  clientId?: string;
+  opportunityId?: string;
+  quoteId?: string;
+  contatoId?: string;
+  autor?: string;
+}
+
+/** Tarefa / follow-up. */
+export interface CrmTask extends BaseRecord {
+  titulo: string;
+  /** aaaa-mm-dd */
+  vencimento: string;
+  /** último dia, para compromissos de vários dias (ex.: viagem) */
+  ate?: string;
+  hora?: string;
+  /** cor no calendário (chave de TASK_COLORS) */
+  cor?: string;
+  clientId?: string;
+  opportunityId?: string;
+  quoteId?: string;
+  responsavel?: string;
+  /** colaboradores escalados para a atividade (cadastro de profissionais) */
+  colaboradores?: string[];
+  /** responsável = plantonista do dia desta escala */
+  escalaId?: string;
+  concluidaEm?: string;
+  observacoes?: string;
+}
+
+// ------------------------------------------------------------------ escala de plantão
+
+/** Regime do plantão: horas trabalhadas x horas de descanso. */
+export type ShiftRegime = '24x72' | '24x48' | '12x36';
+
+export interface OnCallMember {
+  id: string;
+  nome: string;
+  /** profissional do cadastro de diárias (opcional) */
+  workerId?: string;
+  telefone?: string;
+}
+
+/** Escala de plantão (ex.: 24x72 com 4 técnicos = um plantonista por dia). */
+export interface OnCallSchedule extends BaseRecord {
+  nome: string;
+  regime: ShiftRegime;
+  /** primeiro dia do ciclo (aaaa-mm-dd): o 1º da equipe entra neste dia */
+  inicio: string;
+  /** hora da troca de plantão (ex.: 07:00) */
+  horaTroca: string;
+  /** ordem do revezamento */
+  equipe: OnCallMember[];
+  /** último dia (opcional) */
+  fim?: string;
+  ativo?: boolean;
   observacoes?: string;
 }

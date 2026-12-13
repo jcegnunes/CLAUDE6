@@ -118,6 +118,23 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
   `NFSE_LAYOUT_PROD=20261124`.
 - O DANFSe é gerado no aparelho (a API oficial foi desativada), no leiaute do DANFSe v2.0 do
   Emissor Nacional; o documento fiscal é o XML.
+- **CRM comercial (fase 1)**: novo grupo "Comercial (CRM)" no menu da Gestão.
+  - **Funil comercial**: oportunidades em kanban (Primeiro contato → Visita técnica → Proposta enviada →
+    Negociação → Ganho/Perdido), arrastar muda a etapa; valor previsto, chance (padrão por etapa),
+    previsão de fechamento, origem do lead, categoria, responsável, lead sem cadastro. Indicadores (em
+    negociação, previsão ponderada, ganhos e conversão em 90 dias) e "Por que perdemos" (12 meses).
+  - O funil acompanha o orçamento: orçamento novo cria a oportunidade (Proposta); aprovado → Ganho;
+    reprovado (com motivo obrigatório) → Perdido; cópia/revisão fica na mesma oportunidade; "Criar
+    orçamento" na oportunidade abre o orçamento ligado. Orçamentos antigos em aberto entram pelo botão
+    "Trazer para o funil".
+  - **Tarefas e follow-ups**: atrasadas / hoje / 7 dias / adiante / concluídas, com atalhos de data;
+    "Propostas para acompanhar" (enviadas há 5+ dias sem contato ou com validade vencendo).
+  - **Cliente 360**: vários contatos por cliente (principal, cargo, telefone, WhatsApp, e-mail, com
+    links), resumo (vendido, recebido, último contato, próximo passo), registro de contatos (ligação,
+    WhatsApp, e-mail, visita, reunião, anotação) e linha do tempo (contatos, funil, orçamentos, obras,
+    NFS-e e recebimentos).
+  - Coleções novas (sincronizam como as demais): `opportunities`, `contacts`, `interactions`, `tasks`.
+    Painel ganhou os cartões "Funil comercial" e "Tarefas do comercial".
 - **Dois modelos de proposta (PDF)**: no orçamento, "Modelo da proposta": Simplificada (itens, total
   e as normas de referência citadas numa linha) ou Completa, no formato do orçamento detalhado da JVM
   (ex.: 0133-2026): capa (título, foto de capa do serviço, cliente, A/C, data por extenso, engenheiro e
@@ -187,3 +204,27 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
 - `npm run dev` ou `executar.bat` abrem a plataforma em http://localhost:3040. A porta é
   diferente da do SPDA 10 (3020), para as duas rodarem juntas.
 - Testes: `npm test` (493 testes). Build: `npm run build`.
+
+## Gestão — Calendário de tarefas e escala de plantão (24x72)
+
+- Tarefas e follow-ups tem a vista **Calendário** (padrão) e **Lista**. O calendário segue a planilha de agenda: mês com cabeçalho azul, fim de semana em amarelo-claro, compromissos em blocos coloridos e os **dias de plantão em vermelho** com o nome do plantonista.
+- Clique num dia para agendar; clique num compromisso para editar. Compromissos podem ter **último dia** (ex.: viagem, que vira uma faixa) e **cor** (ou cor automática por cliente).
+- **Escalas de plantão** (botão na tela): nome, regime 24x72 / 24x48 / 12x36, início do revezamento, hora da troca, fim opcional e equipe em ordem (digitada ou do cadastro de profissionais), com prévia dos próximos dias e aviso de cobertura (ex.: 24x72 precisa de 4 pessoas para cobrir todos os dias; 1 pessoa = plantão individual).
+- Na tarefa, **Atribuir ao plantão**: o responsável passa a ser quem estiver de plantão na data.
+- Novos: `escala.ts`, `views/EscalaEditor.tsx`, `views/TaskCalendar.tsx`; coleção `onCall`; tarefa ganha `ate`, `cor`, `escalaId`. Testes: `__tests__/escala.test.ts`.
+- Atividade (tarefa) ganha **Colaboradores** (vários, do cadastro de profissionais) e **Orçamento vinculado** (escolher o orçamento preenche o cliente; o botão ao lado abre o orçamento). No calendário o bloco mostra o nº do orçamento e a equipe; na lista também. Campo novo: `colaboradores` na tarefa.
+- **Mão de obra da agenda → realizado**: ao salvar uma atividade com orçamento e colaboradores, entra em Diárias de mão de obra uma diária por colaborador e dia (diária + transporte + refeição do cadastro), descrita como "atividade — nº do orçamento". O total vai para **Mão de obra terceira** em Despesas realizadas da planilha de precificação do orçamento. Salvar de novo não duplica; tirar colaborador/dia ou excluir a atividade remove as diárias ainda não pagas (pagas ficam); trocar o orçamento move as diárias. Na aprovação, as diárias passam para a obra. Na planilha, "Atualizar mão de obra da agenda" quando o valor difere. Campos novos na diária: `quoteId`, `taskId`. Testes: `__tests__/taskLabor.test.ts`.
+- Atividade **sem orçamento** com colaboradores também lança as diárias (descrição = título da atividade; não entra em planilha). Se depois ganhar orçamento, as diárias passam a ele. Em Diárias, aviso das diárias da agenda fora do período, etiqueta "Agenda" e o orçamento na coluna Obra mesmo antes da aprovação.
+- **Funil com os status do orçamento**: colunas Visita técnica (prospecção), Aguardando aprovação, Aprovado, Em andamento, Aguardando pagamento, Concluído e Reprovado. A coluna segue o orçamento principal da oportunidade (o aprovado mais adiantado; senão o aguardando mais recente; senão o reprovado). Arrastar o cartão muda o status do orçamento com as mesmas regras da tela de orçamentos (Reprovado pede motivo, aprovar confirma e cria a obra, aprovado não volta). No editor, o campo Status faz o mesmo. Lógica compartilhada em `views/quoteStatusActions.ts`; `crm.ts` ganha `oppStatus`, `oppMainQuote`, `funnelByStatus`.
+- Cartões do topo do Funil: **Em negociação** (visita técnica + aguardando aprovação), **Aprovado** (aprovado + em andamento), **Aguardando pagamento** e **Pago** (concluído, últimos 60 dias). Somam as colunas do quadro e respeitam a busca e o filtro de responsável.
+- **NFS-e do orçamento → Aguardando pagamento e contas a receber**: ao autorizar a NFS-e emitida a partir do orçamento, ele vai para Aguardando pagamento (aprova antes, se preciso; Concluído fica). As contas a receber passam a ser as da nota: valor líquido dividido pela forma de pagamento do orçamento, prazos contados da emissão, com nº da nota, conta de recebimento do orçamento e vínculo à obra. Parcelas em aberto da obra que ainda não eram de nenhuma nota saem (pagas ficam). Uma vez por nota (`nfseId` na parcela). Vale também em homologação (parcela marcada como teste). Função `applyQuoteNfse`; testes em `__tests__/quoteNfse.test.ts`.
+
+## Treinamentos — Relatórios (certificados emitidos)
+
+- Novo item **Relatórios** no menu do módulo Treinamentos (abaixo de "Emissão por relatórios"), com o relatório dos **certificados emitidos**.
+- Filtros: **colaborador** (nome ou CPF, com sugestões), **empresa** (as empresas dos certificados; "Sem empresa" para os que não têm), **ano** e **mês** de emissão (só o ano, ou mês e ano; o mês fica bloqueado até escolher o ano) e "Incluir certificados cancelados" (fora por padrão). "Limpar filtros" volta tudo.
+- Mostra os totais (certificados, colaboradores, empresas, treinamentos e, com cancelados, quantos), os **totais por agrupamento** (empresa, treinamento, mês de emissão ou colaborador, com certificados e colaboradores distintos) e a lista: colaborador, CPF, empresa, treinamento, nº do certificado, emissão, validade e situação. A tela mostra até 500 linhas; PDF e planilha levam todas.
+- **Emitir PDF**: A4 paisagem no padrão do relatório analítico (logos e cor do Modelo do Certificado), com indicadores, totais por empresa, por curso e por mês e a lista completa. Arquivo `Certificados_emitidos_<ano[-mês]|todos>.pdf`.
+- **Planilha (CSV)**: separador ";" com BOM UTF-8 (abre direto no Excel), mesmas colunas da lista.
+- Grafias diferentes da mesma empresa só em maiúsculas/acentos ficam juntas; o mesmo CPF com ou sem máscara conta como um colaborador.
+- Novos: `src/modules/treinamentos/issuedReport.ts` (filtro, agrupamento, CSV), `issuedReportPdf.ts`, `views/IssuedReportPanel.tsx`; tela `TrainingIssuedReportView` (id `treinamentos_relatorio_emitidos`). Testes: `__tests__/issuedReport.test.ts`.

@@ -1,11 +1,12 @@
 /** Painel do módulo Gestão: resumo financeiro, fluxo de caixa e pendências. */
 import React, { useState } from 'react';
-import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, Briefcase, FileText, HardHat, Landmark } from 'lucide-react';
+import { ListTodo, Target, AlertTriangle, ArrowDownCircle, ArrowUpCircle, Briefcase, FileText, HardHat, Landmark } from 'lucide-react';
 import { accountBalance, active, clientName, workerName } from '../repository';
 import {
   addDays, cashFlowByMonth, dailyLogTotal, dateBr, docTotals, entrySituation, financeSummary, money, monthLabel, monthRange, quoteSituation, todayIso
 } from '../rules';
 import { go } from '../nav';
+import { funnelSummary, openTasks, proposalFollowUps, taskBucket } from '../crm';
 import { Badge, cardCls, PageHeader, StatCard, tdCls, useGestaoData } from './ui';
 
 export const DashboardView: React.FC = () => {
@@ -25,6 +26,12 @@ export const DashboardView: React.FC = () => {
   const diariasAbertas = active('dailyLogs').filter(l => !l.payrollId);
   const diariasValor = diariasAbertas.reduce((a, l) => a + dailyLogTotal(l), 0);
 
+  const funil = funnelSummary();
+  const tarefas = openTasks();
+  const atrasadas = tarefas.filter(t => taskBucket(t, today) === 'atrasada').length;
+  const deHoje = tarefas.filter(t => taskBucket(t, today) === 'hoje').length;
+  const follow = proposalFollowUps(today).length;
+
   const upcoming = entries.filter(e => !e.pagoEm && !e.cancelado && e.vencimento <= addDays(today, 7)).sort((a, b) => a.vencimento.localeCompare(b.vencimento)).slice(0, 12);
 
   return (
@@ -37,6 +44,8 @@ export const DashboardView: React.FC = () => {
         <StatCard label="A receber (aberto)" value={money(s.receberAberto)} hint={s.receberVencido ? `${money(s.receberVencido)} vencido` : 'nada vencido'} tone="blue" icon={ArrowUpCircle} onClick={() => go('gestao_receber')} />
         <StatCard label="A pagar (aberto)" value={money(s.pagarAberto)} hint={s.pagarVencido ? `${money(s.pagarVencido)} vencido` : 'nada vencido'} tone="red" icon={ArrowDownCircle} onClick={() => go('gestao_pagar')} />
         <StatCard label={`Resultado ${monthLabel(month)}`} value={money(s.recebidoPeriodo - s.pagoPeriodo)} hint={`entrou ${money(s.recebidoPeriodo)} · saiu ${money(s.pagoPeriodo)}`} tone={s.recebidoPeriodo - s.pagoPeriodo < 0 ? 'red' : 'green'} />
+        <StatCard label="Funil comercial" value={money(funil.valorAberto)} hint={`${funil.abertas} em aberto · previsão ${money(funil.ponderado)}`} tone="blue" icon={Target} onClick={() => go('gestao_funil')} />
+        <StatCard label="Tarefas do comercial" value={`${deHoje} hoje`} hint={[atrasadas && `${atrasadas} atrasada(s)`, follow && `${follow} proposta(s) sem retorno`].filter(Boolean).join(' · ') || 'em dia'} tone={atrasadas || follow ? 'amber' : 'slate'} icon={ListTodo} onClick={() => go('gestao_tarefas')} />
         <StatCard label="Orçamentos em aberto" value={String(openQuotes.length)} hint={money(openQuotes.reduce((a, q) => a + docTotals(q.lines, q.descontoValor).total, 0))} icon={FileText} onClick={() => go('gestao_orcamentos')} />
         <StatCard label="Obras em andamento" value={String(salesRunning.length)} hint={money(salesRunning.reduce((a, x) => a + docTotals(x.lines, x.descontoValor).total, 0))} icon={Briefcase} onClick={() => go('gestao_orcamentos')} />
         <StatCard label="Diárias a fechar" value={money(diariasValor)} hint={`${diariasAbertas.reduce((a, l) => a + l.quantidade, 0).toLocaleString('pt-BR')} diária(s) em aberto`} tone="amber" icon={HardHat} onClick={() => go('gestao_diarias')} />

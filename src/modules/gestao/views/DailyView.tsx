@@ -32,6 +32,9 @@ export const DailyView: React.FC = () => {
 
   const logs = active('dailyLogs').filter(l => l.data >= start && l.data <= end && (!workerF || l.workerId === workerF)).sort((a, b) => b.data.localeCompare(a.data) || workerName(a.workerId).localeCompare(workerName(b.workerId)));
   const tot = payrollTotals(logs);
+  // diárias lançadas pela agenda que ficaram fora do período mostrado
+  const agendaFora = active('dailyLogs').filter(l => l.taskId && !l.payrollId && (l.data < start || l.data > end) && (!workerF || l.workerId === workerF)).sort((a, b) => a.data.localeCompare(b.data));
+  const quoteNo = (id?: string) => (id ? active('quotes').find(q => q.id === id)?.numero : undefined);
 
   /** Diárias em aberto (não fechadas) por profissional, de qualquer data até o fim do período. */
   const openByWorker = useMemo(() => workers.map(w => {
@@ -64,6 +67,12 @@ export const DailyView: React.FC = () => {
           <button type="button" className={btnSecondary} onClick={() => { const s = weekStart(addDays(start, 7)); setStart(s); setEnd(addDays(s, 6)); }}>Semana ›</button>
           <Field label="Profissional" className="w-64"><WorkerSelect value={workerF} onChange={setWorkerF} includeInactive /></Field>
         </div>
+        {agendaFora.length > 0 && (
+          <div className="mb-3 p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 flex flex-wrap items-center gap-2">
+            <span className="flex-1 min-w-[220px]"><b>{agendaFora.length} diária(s) lançada(s) pela agenda</b> fora deste período ({[...new Set(agendaFora.map(l => dateBr(l.data)))].slice(0, 4).join(', ')}{agendaFora.length > 4 ? '…' : ''}).</span>
+            <button type="button" className={btnSecondary} onClick={() => { const ds = [start, end, ...agendaFora.map(l => l.data)].sort(); setStart(ds[0]); setEnd(ds[ds.length - 1]); }}>Mostrar no período</button>
+          </div>
+        )}
         {logs.length === 0 ? <EmptyState icon={CalendarDays} title="Nenhuma diária no período" /> : (
           <Table head={<>
             <th className={thCls}>Data</th><th className={thCls}>Profissional</th><th className={thCls}>Obra (orçamento)</th><th className={`${thCls} text-right`}>Qtd.</th>
@@ -77,7 +86,8 @@ export const DailyView: React.FC = () => {
               <tr key={l.id} className="hover:bg-slate-50">
                 <td className={tdCls}>{dateBr(l.data)}</td>
                 <td className={`${tdCls} font-semibold`}>{workerName(l.workerId)}{l.descricao && <div className="text-[10px] text-slate-500 font-normal">{l.descricao}</div>}</td>
-                <td className={tdCls}>{l.saleId ? saleLabel(l.saleId) : '—'}</td>
+                <td className={tdCls}>{l.saleId ? saleLabel(l.saleId) : l.quoteId ? <>{quoteNo(l.quoteId) || 'Orçamento excluído'} <span className="text-[10px] text-slate-500">(não aprovado)</span></> : '—'}
+                  {l.taskId && <span className="ml-1 px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-semibold">Agenda</span>}</td>
                 <td className={`${tdCls} text-right`}>{l.quantidade.toLocaleString('pt-BR')}</td>
                 <td className={`${tdCls} text-right`}>{money(l.valorDiaria)}</td>
                 <td className={`${tdCls} text-right`}>{l.transporte ? money(l.transporte) : '—'}</td>

@@ -1,10 +1,13 @@
 /** Orçamentos / propostas comerciais. */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { FUNNEL_LABEL, LOSS_REASONS, oppStatus } from '../crm';
+import { takeOpenQuote } from '../nav';
 import { CheckCircle2, Copy, FileDown, FileSpreadsheet, FileText, Pencil, Plus, Send, Trash2, XCircle, Paperclip, UserPlus, ReceiptText, BookmarkPlus } from 'lucide-react';
 import { NfseEmitDialog } from './NfseView';
 import { draftForQuote, nfseOfQuote, type EmissionDraft } from '../nfse/service';
 import { PurchaseOrderSection } from './PurchaseOrderSection';
 import { active, approveQuote, clientName, quoteNfseCodes, quoteObjetivoSugerido, serviceFromQuote, duplicateQuote, newQuoteDraft, quoteSale, removeRecord, saveQuote, setQuoteAndamento, setQuoteStatus, sheetForQuote } from '../repository';
+import { andamentoOf, bloqueado, mudarStatus } from './quoteStatusActions';
 import { SheetEditor } from './PricingSheetView';
 import { ServiceEditor } from './PricingView';
 import { NfseCodigos } from './NfseCodigos';
@@ -16,28 +19,18 @@ import type { PricingSheet, ProposalModel, Quote, QuoteAndamento, ServiceItem } 
 import { LinesEditor, LinesTotals, lineVazia } from './LinesEditor';
 import { ClientSelect, PlatformClientForm } from './pickers';
 import {
-  Badge, btnIcon, btnPrimary, btnSecondary, btnSuccess, confirmAsk, EmptyState, Field, inputCls, inputSm, matches, Modal, notify, notifyError,
+  askLossReason, Badge, btnIcon, btnPrimary, btnSecondary, btnSuccess, confirmAsk, EmptyState, Field, inputCls, inputSm, matches, Modal, notify, notifyError,
   NumberInput, PageHeader, SearchBox, Table, tdCls, thCls, useGestaoData
 } from './ui';
 
 const ANDAMENTOS = Object.keys(QUOTE_ANDAMENTO_LABEL) as QuoteAndamento[];
-const andamentoOf = (x: Quote) => quoteAndamento(x, quoteSale(x)?.status);
 
-/** Muda o status; antes de aprovar, confirma (aprovar cria a obra). */
-async function mudarStatus(x: Quote, a: QuoteAndamento): Promise<Quote | null> {
-  if (a === andamentoOf(x)) return x;
-  if (a === 'reprovado' && !(await confirmAsk(`Marcar o orçamento ${x.numero} como reprovado pelo cliente?`, { detail: 'Dá para voltar para "Aguardando aprovação" depois.', okLabel: 'Reprovar', danger: true }))) return null;
-  if (x.status !== 'aprovado' && a !== 'aguardando_aprovacao' && a !== 'reprovado' && !(await confirmAsk(`Aprovar o orçamento ${x.numero} e marcar como "${QUOTE_ANDAMENTO_LABEL[a]}"?`, { detail: 'Aprovar cria a obra: execução, parcelas a receber e resultado real.', okLabel: 'Aprovar' }))) return null;
-  try {
-    const r = setQuoteAndamento(x, a);
-    notify(`${x.numero}: ${QUOTE_ANDAMENTO_LABEL[a]}.`);
-    return r.quote;
-  } catch (e) { notifyError(e); return null; }
+/** Texto curto: oportunidade do funil e motivo da perda. */
+function funilHint(q: Partial<Quote>): string | undefined {
+  const o = q.opportunityId ? active('opportunities').find(x => x.id === q.opportunityId) : undefined;
+  const perda = q.status === 'recusado' && q.motivoPerda ? `Motivo: ${q.motivoPerda}${q.motivoPerdaObs ? ` — ${q.motivoPerdaObs}` : ''}` : '';
+  return [o && `Funil: ${o.numero} · ${FUNNEL_LABEL[oppStatus(o)]}`, perda].filter(Boolean).join(' · ') || undefined;
 }
-
-/** Depois de aprovado (com obra) não volta para aguardando nem vira reprovado. */
-const bloqueado = (s: QuoteAndamento, st?: Quote['status']) => st === 'aprovado' && (s === 'aguardando_aprovacao' || s === 'reprovado');
-
 /** Campo de status do orçamento (Aguardando aprovação → Concluído, ou Reprovado). */
 const StatusSelect: React.FC<{ x: Quote; className?: string; onChanged?: (q: Quote) => void }> = ({ x, className, onChanged }) => {
   const a = andamentoOf(x);
@@ -62,6 +55,14 @@ export const QuotesView: React.FC = () => {
   const emitir = async (x: Quote) => { const d = await quoteNfseDraft(x); if (d) setNfse(d); };
   /** Orçamento gerado pela planilha de precificação: editar abre a planilha. */
   const edit = (x: Quote) => { const sh = sheetForQuote(x.id); if (sh) setSheetEditing(sh); else setEditing(x); };
+  // aberto a partir do funil, do cliente ou das tarefas
+  useEffect(() => {
+    const abrir = () => { const id = takeOpenQuote(); const x = id ? active('quotes').find(y => y.id === id) : undefined; if (x) edit(x); };
+    abrir();
+    window.addEventListener('gestao-open-quote', abrir);
+    return () => window.removeEventListener('gestao-open-quote', abrir);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const quotes = active('quotes').slice().sort((a, b) => b.numero.localeCompare(a.numero));
   const list = quotes.filter(x => matches(q, x.numero, x.titulo, clientName(x.clientId), x.pedido?.numero, x.pedido?.referencias) && (!status || andamentoOf(x) === status || quoteSituation(x) === status));
 
@@ -136,7 +137,7 @@ export const QuotesView: React.FC = () => {
                   {x.status === 'rascunho' && <button type="button" className={btnIcon} title="Marcar como enviado" onClick={() => { setQuoteStatus(x, 'enviado'); notify('Marcado como enviado.'); }}><Send className="w-4 h-4" /></button>}
                   {['rascunho', 'enviado'].includes(x.status) && <>
                     <button type="button" className={`${btnIcon} text-emerald-600`} title="Aprovar" onClick={() => approve(x)}><CheckCircle2 className="w-4 h-4" /></button>
-                    <button type="button" className={`${btnIcon} text-red-600`} title="Reprovado pelo cliente" onClick={async () => { if (await confirmAsk(`Marcar ${x.numero} como reprovado?`)) setQuoteStatus(x, 'recusado'); }}><XCircle className="w-4 h-4" /></button>
+                    <button type="button" className={`${btnIcon} text-red-600`} title="Reprovado pelo cliente" onClick={() => { void mudarStatus(x, 'reprovado'); }}><XCircle className="w-4 h-4" /></button>
                   </>}
                   {!x.saleId && <button type="button" className={btnIcon} title="Excluir" onClick={async () => { if (await confirmAsk(`Excluir o orçamento ${x.numero}?`, { danger: true, okLabel: 'Excluir' })) { removeRecord('quotes', x.id); notify('Orçamento excluído.'); } }}><Trash2 className="w-4 h-4" /></button>}
                 </td>
@@ -228,7 +229,7 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
             <option value="completa">Completa</option>
           </select>
         </Field>
-        <Field label="Status">
+        <Field label="Status" hint={funilHint(q)}>
           {q.status === 'cancelado'
             ? <div className="py-2"><Badge color={SIT_COLOR[q.status]}>{QUOTE_STATUS_LABEL[q.status]}</Badge></div>
             : <select className={inputCls} value={andamentoOf(q as Quote) || 'aguardando_aprovacao'} onChange={async e => {

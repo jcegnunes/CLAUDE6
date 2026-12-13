@@ -6,7 +6,7 @@ import { host, importLocalClients } from './host.platform';
 import { active, batch, configureStore, getCollection, getSettings, importAll as importStore, removeRecord, saveSettings, upsertRecord } from './store';
 import { ANDAMENTO_SALE, dailyLogTotal, directCost, docTotals, formatNumber, newId, payrollTotals, round2, splitInstallments, todayIso } from './rules';
 import type {
-  Category, DailyLog, ExpenseKind, QuoteLine, FinanceAccount, FinanceEntry, GClient, PaymentMethod, Payroll, Quote, QuoteAndamento, QuoteStatus, Sale, SaleStatus, ServiceItem, ServiceNfseCodes, Supplier, Worker
+  Category, DailyLog, ExpenseKind, Opportunity, QuoteLine, FinanceAccount, FinanceEntry, GClient, PaymentMethod, Payroll, Quote, QuoteAndamento, QuoteStatus, Sale, SaleStatus, ServiceItem, ServiceNfseCodes, Supplier, Worker
 } from './types';
 
 configureStore({ companyId: () => host.companyId(), userName: () => host.currentUser()?.name || '' });
@@ -39,8 +39,8 @@ export function importAll(payload: unknown): { clientes: number } {
 }
 
 // ------------------------------------------------------------- numeração
-type CounterKey = 'orcamento' | 'venda' | 'fechamento' | 'servico' | 'precificacao';
-const PREFIX: Record<CounterKey, string> = { orcamento: 'ORC', venda: 'VND', fechamento: 'DIA', servico: 'SRV', precificacao: 'PRC' };
+type CounterKey = 'orcamento' | 'venda' | 'fechamento' | 'servico' | 'precificacao' | 'oportunidade';
+const PREFIX: Record<CounterKey, string> = { orcamento: 'ORC', venda: 'VND', fechamento: 'DIA', servico: 'SRV', precificacao: 'PRC', oportunidade: 'OPT' };
 
 export function nextNumber(key: CounterKey): string {
   const s = getSettings();
@@ -211,23 +211,64 @@ export function newQuoteDraft(): Partial<Quote> {
 
 export function saveQuote(q: Partial<Quote>): Quote {
   const data = { ...q };
+  // a tela pode ter a versão de antes do vínculo com a oportunidade: mantém o vínculo gravado
+  if (!data.opportunityId && data.id) data.opportunityId = getCollection('quotes').find(x => x.id === data.id)?.opportunityId;
   if (!data.numero) data.numero = nextNumber('orcamento');
   if (!data.statusHistory?.length) data.statusHistory = [{ status: data.status || 'rascunho', at: new Date().toISOString(), by: host.currentUser()?.name }];
   const saved = upsertRecord('quotes', data);
   // orçamento aprovado: a obra acompanha cliente, título e itens
   const sale = quoteSale(saved);
   if (sale) upsertRecord('sales', { ...sale, clientId: saved.clientId, titulo: saved.titulo, lines: saved.lines.map(l => ({ ...l })), descontoValor: saved.descontoValor });
-  return saved;
+  return syncOpportunity(saved);
 }
 
 export function setQuoteStatus(q: Quote, status: QuoteStatus): Quote {
-  return upsertRecord('quotes', { ...q, status, statusHistory: [...(q.statusHistory || []), { status, at: new Date().toISOString(), by: host.currentUser()?.name }] });
+  return syncOpportunity(upsertRecord('quotes', { ...q, status, statusHistory: [...(q.statusHistory || []), { status, at: new Date().toISOString(), by: host.currentUser()?.name }] }));
 }
 
+/**
+ * O funil comercial acompanha o orçamento:
+ * - orçamento novo (rascunho/enviado) sem oportunidade: cria uma na etapa Proposta;
+ * - algum orçamento da oportunidade aprovado: Ganho (valor = soma dos aprovados);
+ * - todos reprovados/cancelados (ao menos um reprovado): Perdido, com o motivo do orçamento;
+ * - senão: vai para Proposta (se estava antes dela ou fechada) e o valor acompanha o orçamento.
+ */
+export function syncOpportunity(q: Quote): Quote {
+  const total = (x: Quote) => docTotals(x.lines || [], x.descontoValor || 0).total;
+  const opp = q.opportunityId ? active('opportunities').find(o => o.id === q.opportunityId) : undefined;
+  if (!opp) {
+    if (q.opportunityId || (q.status !== 'rascunho' && q.status !== 'enviado')) return q;
+    const novo = upsertRecord('opportunities', {
+      numero: nextNumber('oportunidade'), titulo: q.titulo || `Orçamento ${q.numero}`, clientId: q.clientId || undefined,
+      etapa: 'proposta', valorPrevisto: total(q), responsavel: host.currentUser()?.name || undefined
+    } as Partial<Opportunity>);
+    return upsertRecord('quotes', { ...q, opportunityId: novo.id });
+  }
+  const quotes = active('quotes').filter(x => x.opportunityId === opp.id);
+  const hoje = todayIso();
+  let patch: Partial<Opportunity> = {};
+  const aprovados = quotes.filter(x => x.status === 'aprovado');
+  const reprovados = quotes.filter(x => x.status === 'recusado');
+  if (aprovados.length) {
+    patch = { etapa: 'ganho', valorPrevisto: round2(aprovados.reduce((a, x) => a + total(x), 0)), fechadaEm: opp.etapa === 'ganho' ? opp.fechadaEm : hoje, motivoPerda: undefined, motivoPerdaObs: undefined };
+  } else if (reprovados.length && quotes.every(x => x.status === 'recusado' || x.status === 'cancelado')) {
+    const ult = [...reprovados].sort((a, b) => (a.updatedAt || '').localeCompare(b.updatedAt || '')).pop()!;
+    patch = { etapa: 'perdido', fechadaEm: opp.etapa === 'perdido' ? opp.fechadaEm : hoje, motivoPerda: ult.motivoPerda || opp.motivoPerda, motivoPerdaObs: ult.motivoPerdaObs || opp.motivoPerdaObs };
+  } else if (q.status === 'rascunho' || q.status === 'enviado') {
+    const voltar = opp.etapa === 'ganho' || opp.etapa === 'perdido' || opp.etapa === 'contato' || opp.etapa === 'visita';
+    patch = { valorPrevisto: total(q), ...(voltar ? { etapa: 'proposta' as const, fechadaEm: undefined } : {}) };
+    if (!opp.clientId && q.clientId) patch.clientId = q.clientId;
+  }
+  const muda = (Object.keys(patch) as Array<keyof Opportunity>).some(k => patch[k] !== opp[k]);
+  if (muda) upsertRecord('opportunities', { ...opp, ...patch });
+  return q;
+}
+
+/** Cópia do orçamento (ex.: revisão): continua na mesma oportunidade. */
 export function duplicateQuote(q: Quote): Quote {
   const draft = newQuoteDraft();
   return saveQuote({
-    ...draft, clientId: q.clientId, titulo: q.titulo + ' (cópia)', lines: q.lines.map(l => ({ ...l, id: newId() })),
+    ...draft, opportunityId: q.opportunityId, clientId: q.clientId, titulo: q.titulo + ' (cópia)', lines: q.lines.map(l => ({ ...l, id: newId() })),
     descontoValor: q.descontoValor, condicoesPagamento: q.condicoesPagamento, prazoExecucao: q.prazoExecucao, observacoes: q.observacoes
   });
 }
@@ -250,7 +291,10 @@ export function approveQuote(q: Quote): { quote: Quote; sale: Sale } {
       ...q, status: 'aprovado', saleId: sale.id,
       statusHistory: [...(q.statusHistory || []), { status: 'aprovado', at: new Date().toISOString(), by: host.currentUser()?.name }]
     });
+    // diárias lançadas pela agenda antes da aprovação passam a contar na obra
+    active('dailyLogs').filter(l => l.quoteId === q.id && !l.saleId).forEach(l => upsertRecord('dailyLogs', { ...l, saleId: sale.id }));
   });
+  syncOpportunity(quote);
   return { quote, sale };
 }
 
@@ -471,13 +515,13 @@ export function quoteFromSheet(s: PricingSheet): Quote {
  * terceira; contas a pagar da categoria Materiais → materiais; demais → operacionais.
  * Mão de obra de engenharia fica como está (lançamento manual).
  */
-export function realizedFromSale(saleId: string, current: SheetRealized): SheetRealized {
+export function realizedFromSale(saleId: string, current: SheetRealized, quoteId?: string): SheetRealized {
   const matCat = categoryByName('Materiais')?.id;
   const pagar = active('entries').filter(e => e.saleId === saleId && e.tipo === 'pagar' && !e.cancelado && !e.payrollId);
   const r2 = (v: number) => Math.round(v * 100) / 100;
   return {
     materiais: r2(pagar.filter(e => e.categoriaId === matCat).reduce((a, e) => a + e.valor, 0)),
-    maoObraTerceira: r2(active('dailyLogs').filter(l => l.saleId === saleId).reduce((a, l) => a + logTotal(l), 0)),
+    maoObraTerceira: r2(active('dailyLogs').filter(l => l.saleId === saleId || (quoteId && l.quoteId === quoteId)).reduce((a, l) => a + logTotal(l), 0)),
     maoObraEngenharia: current.maoObraEngenharia,
     despesasOperacionais: r2(pagar.filter(e => e.categoriaId !== matCat).reduce((a, e) => a + e.valor, 0))
   };
@@ -537,4 +581,114 @@ export function deleteRecurring(r: RecurringRule): void {
 /** Na abertura do sistema: gera os meses novos de todas as recorrentes. */
 export function runRecurring(): void {
   active('recurring').forEach(r => syncRecurring(r));
+}
+
+// ------------------------------------------- mão de obra das atividades (agenda)
+import type { CrmTask } from './types';
+import { addDays } from './rules';
+
+const taskLogDescription = (t: Pick<CrmTask, 'titulo'>, quote?: Pick<Quote, 'numero'>) => (quote ? `${t.titulo} — ${quote.numero}` : t.titulo);
+
+/** Dias que a atividade ocupa (do primeiro ao último dia). */
+export function taskDays(t: Pick<CrmTask, 'vencimento' | 'ate'>): string[] {
+  const fim = t.ate && t.ate > t.vencimento ? t.ate : t.vencimento;
+  const out: string[] = [];
+  for (let d = t.vencimento; d <= fim && out.length < 366; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+/**
+ * Atividade com colaboradores (com ou sem orçamento): lança uma diária por colaborador e dia
+ * em Diárias de mão de obra (valores do cadastro). Diárias já lançadas são mantidas como
+ * estão (podem ter sido ajustadas); as que deixaram de valer são excluídas, exceto as já pagas.
+ * Depois atualiza a mão de obra realizada na planilha de precificação do orçamento.
+ */
+export function syncTaskLabor(t: CrmTask): DailyLog[] {
+  const quote = t.quoteId ? active('quotes').find(q => q.id === t.quoteId) : undefined;
+  const quero = !t.deletedAt ? (t.colaboradores || []).flatMap(workerId => taskDays(t).map(data => ({ workerId, data }))) : [];
+  const atuais = active('dailyLogs').filter(l => l.taskId === t.id);
+  const chave = (x: { workerId: string; data: string }) => `${x.workerId}|${x.data}`;
+  const querSet = new Set(quero.map(chave));
+  const quotesAfetados = new Set([t.quoteId, ...atuais.map(l => l.quoteId)].filter(Boolean) as string[]);
+  const out: DailyLog[] = [];
+  batch(() => {
+    for (const l of atuais) {
+      if (!querSet.has(chave(l)) || l.quoteId !== quote?.id) { if (!l.payrollId) removeRecord('dailyLogs', l.id); }
+      else {
+        const descricao = taskLogDescription(t, quote);
+        // diária ainda não paga acompanha a obra e o título da atividade
+        out.push(l.payrollId || (l.saleId === quote?.saleId && l.descricao === descricao) ? l : upsertRecord('dailyLogs', { ...l, saleId: quote?.saleId, descricao }));
+      }
+    }
+    const ja = new Set(out.map(chave));
+    for (const x of quero) {
+      if (ja.has(chave(x))) continue;
+      const w = active('workers').find(k => k.id === x.workerId);
+      out.push(upsertRecord('dailyLogs', {
+        workerId: x.workerId, data: x.data, quantidade: 1, valorDiaria: w?.valorDiaria || 0,
+        transporte: round2(w?.valorTransporte || 0), refeicao: round2(w?.valorRefeicao || 0), adicionais: 0, descontos: 0,
+        saleId: quote?.saleId, quoteId: quote?.id, taskId: t.id,
+        descricao: taskLogDescription(t, quote)
+      } as Partial<DailyLog>));
+    }
+    quotesAfetados.forEach(qid => syncSheetLabor(qid));
+  });
+  return out;
+}
+
+/** Mão de obra das diárias do orçamento (lançadas pela agenda ou na obra dele). */
+export function quoteLaborTotal(quoteId: string): number {
+  const saleId = active('quotes').find(q => q.id === quoteId)?.saleId;
+  return round2(active('dailyLogs').filter(l => l.quoteId === quoteId || (saleId && l.saleId === saleId)).reduce((a, l) => a + logTotal(l), 0));
+}
+
+/** Atualiza "Mão de obra terceira" realizada na planilha de precificação do orçamento. */
+export function syncSheetLabor(quoteId: string): void {
+  const s = sheetForQuote(quoteId);
+  if (!s) return;
+  const total = quoteLaborTotal(quoteId);
+  if (round2(s.realizado?.maoObraTerceira || 0) !== total) upsertRecord('pricingSheets', { ...s, realizado: { ...s.realizado, maoObraTerceira: total } });
+}
+
+// ------------------------------------------- NFS-e emitida a partir do orçamento
+import { paymentDays, quoteAndamento } from './rules';
+import type { NfseNote } from './types';
+
+/**
+ * NFS-e autorizada de um orçamento:
+ * - o orçamento vai para "Aguardando pagamento" (aprovando antes, se preciso; Concluído fica);
+ * - as contas a receber passam a ser as da nota: o valor líquido da nota dividido pela forma
+ *   de pagamento do orçamento, com os prazos contados da data de emissão. Parcelas em aberto
+ *   da obra que ainda não eram de nenhuma nota (o plano antes do faturamento) saem; pagas ficam.
+ * Roda uma vez por nota.
+ */
+export function applyQuoteNfse(note: NfseNote): FinanceEntry[] {
+  const quote = note.quoteId ? active('quotes').find(q => q.id === note.quoteId) : undefined;
+  if (!quote || note.status !== 'autorizada') return [];
+  if (active('entries').some(e => e.nfseId === note.id)) return [];
+  const out: FinanceEntry[] = [];
+  batch(() => {
+    const atual = quoteAndamento(quote, quoteSale(quote)?.status);
+    const r = atual === 'aguardando_pagamento' || atual === 'concluido' ? { quote, sale: quoteSale(quote) } : setQuoteAndamento(quote, 'aguardando_pagamento');
+    const sale = r.sale;
+    const emissao = (note.dataEmissao || todayIso()).slice(0, 10);
+    const nf = note.numero ? `NFS-e ${note.numero}` : `DPS ${note.nDPS}`;
+    const notaDaFatura = (e: FinanceEntry) => active('invoices').some(i => i.entryId === e.id && i.nfseId !== note.id);
+    for (const e of active('entries')) {
+      const daObra = sale ? e.saleId === sale.id : e.clientId === quote.clientId && e.documento === nf;
+      if (e.tipo === 'receber' && daObra && !e.pagoEm && !e.cancelado && !e.nfseId && !notaDaFatura(e)) removeRecord('entries', e.id);
+    }
+    const dias = paymentDays(quote.pagamento || { tipo: 'avista' });
+    const partes = splitInstallments(round2(note.valorLiquido || note.valorServico), dias.length, emissao, 1);
+    const obs = [note.ambiente === 2 ? 'NFS-e de homologação (teste, sem valor fiscal).' : '', quote.pagamento ? `Prazo do orçamento ${quote.numero}, contado da emissão da nota (${emissao.split('-').reverse().join('/')}).` : ''].filter(Boolean).join(' ');
+    partes.forEach((p, i) => out.push(upsertRecord('entries', {
+      tipo: 'receber', descricao: `${nf} — ${sale ? saleLabel(sale.id) : quote.numero}`, clientId: quote.clientId, saleId: sale?.id,
+      categoriaId: categoryByName('Venda de serviços')?.id, documento: nf, valor: p.valor, vencimento: addDays(emissao, dias[i]), parcela: p.parcela,
+      contaId: quote.contaBancariaId, nfseId: note.id, observacoes: obs || undefined
+    } as Partial<FinanceEntry>)));
+    const inv = note.invoiceId ? active('invoices').find(i => i.id === note.invoiceId) : undefined;
+    if (inv && out[0]) upsertRecord('invoices', { ...inv, entryId: out[0].id });
+    if (out[0]) upsertRecord('nfse', { ...note, entryId: out[0].id });
+  });
+  return out;
 }

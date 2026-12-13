@@ -18,6 +18,9 @@ import { SettingsView } from './SettingsView';
 import { ConciliacaoView } from './ConciliacaoView';
 import { DreView } from './DreView';
 import { NfseView } from './NfseView';
+import { FunnelView } from './FunnelView';
+import { TasksView } from './TasksView';
+import { ClientsCrmView } from './ClientsCrmView';
 
 let prepared = '';
 
@@ -79,6 +82,9 @@ const Pagar: React.FC = () => <FinanceView tipo="pagar" />;
 
 export const GestaoDashboardScreen = screen(DashboardView);
 export const GestaoQuotesScreen = screen(QuotesView);
+export const GestaoFunnelScreen = screen(FunnelView);
+export const GestaoTasksScreen = screen(TasksView);
+export const GestaoClient360Screen = screen(ClientsCrmView);
 export const GestaoPricingScreen = screen(PricingView);
 export const GestaoReceberScreen = screen(Receber);
 export const GestaoPagarScreen = screen(Pagar);

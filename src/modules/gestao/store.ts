@@ -10,7 +10,7 @@ import { newId, DEFAULT_SHEET_PCT, DEFAULT_SHEET_REF } from './rules';
 
 const EMPTY: GestaoData = {
   clients: [], suppliers: [], workers: [], services: [], accounts: [], categories: [],
-  quotes: [], sales: [], entries: [], dailyLogs: [], payrolls: [], pricingSheets: [], invoices: [], bankTxs: [], recurring: [], nfse: [], proposalAssets: []
+  quotes: [], sales: [], entries: [], dailyLogs: [], payrolls: [], pricingSheets: [], invoices: [], bankTxs: [], recurring: [], nfse: [], proposalAssets: [], opportunities: [], contacts: [], interactions: [], tasks: [], onCall: []
 };
 export const COLLECTIONS = Object.keys(EMPTY) as CollectionName[];
 
@@ -211,7 +211,7 @@ export function defaultSettings(companyId: string): GestaoSettings {
     quoteValidadeDias: 15,
     quoteCondicoes: '50% na aprovação e 50% na conclusão do serviço.',
     quoteObservacoes: 'Valores válidos para execução em horário comercial. Materiais não listados serão orçados à parte.',
-    counters: { orcamento: 0, venda: 0, fechamento: 0, servico: 0, precificacao: 0 },
+    counters: { orcamento: 0, venda: 0, fechamento: 0, servico: 0, precificacao: 0, oportunidade: 0 },
     sheetRef: { ...DEFAULT_SHEET_REF },
     sheetPct: { ...DEFAULT_SHEET_PCT },
     updatedAt: new Date().toISOString()
