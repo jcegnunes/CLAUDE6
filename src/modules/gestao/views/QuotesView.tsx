@@ -12,6 +12,10 @@ import { SheetEditor } from './PricingSheetView';
 import { ServiceEditor } from './PricingView';
 import { NfseCodigos } from './NfseCodigos';
 import { PaymentFields } from './PaymentFields';
+import { sellers } from '../erp';
+import { commissionPct } from '../erpRules';
+import { getSettings, host } from '../repository';
+import { paymentFromClient } from '../clientPayment';
 import { EXEC_STATUS_COLOR, EXEC_STATUS_LABEL, ObraPanel } from './ObraPanel';
 import { dateBr, docTotals, money, quoteAndamento, QUOTE_ANDAMENTO_COLOR, QUOTE_ANDAMENTO_LABEL, quoteExpiry, quoteSituation, QUOTE_STATUS_LABEL } from '../rules';
 import { openPdf, quotePdf } from '../pdf';
@@ -168,7 +172,9 @@ async function quoteNfseDraft(x: Quote): Promise<EmissionDraft | null> {
 }
 
 const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onApprove: (q: Quote) => void; onOpenSheet: (s: PricingSheet) => void; onEmitNfse: (q: Quote) => void }> = ({ initial, onClose, onApprove, onOpenSheet, onEmitNfse }) => {
-  const [q, setQ] = useState<Partial<Quote>>(initial);
+  // orçamento novo já com cliente (ex.: aberto do Cliente 360): traz as condições de pagamento do cadastro
+  const [q, setQ] = useState<Partial<Quote>>(() => (!initial.id && initial.clientId
+    ? { ...initial, ...paymentFromClient(initial, host.findClient(initial.clientId), undefined, getSettings().quoteCondicoes) } : initial));
   const set = (p: Partial<Quote>) => setQ(prev => ({ ...prev, ...p }));
   const obra = q.id ? quoteSale(q) : undefined;
   const sheet = sheetForQuote(q.id);
@@ -217,7 +223,11 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
       )}
       {q.status === 'aprovado' && <div className="mb-3 p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">Orçamento aprovado. Alterar itens ou desconto muda o valor da obra; parcelas já geradas não são alteradas.</div>}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
-        <Field label="Cliente" className="md:col-span-2"><ClientSelect value={q.clientId || ''} onChange={id => set({ clientId: id })} /></Field>
+        <Field label="Cliente" className="md:col-span-2"><ClientSelect value={q.clientId || ''} onChange={id => {
+          const pay = paymentFromClient(q, id ? host.findClient(id) : undefined, q.clientId ? host.findClient(q.clientId) : undefined, getSettings().quoteCondicoes);
+          set({ clientId: id, ...pay });
+          if (pay.condicoesPagamento || pay.pagamento) notify('Condições de pagamento do cliente aplicadas.');
+        }} /></Field>
         <Field label="Data de emissão"><input type="date" className={inputCls} value={q.dataEmissao} onChange={e => set({ dataEmissao: e.target.value })} /></Field>
         <Field label="Validade (dias)" hint={q.dataEmissao ? `Até ${dateBr(quoteExpiry({ dataEmissao: q.dataEmissao, validadeDias: q.validadeDias || 0 }))}` : undefined}>
           <NumberInput value={q.validadeDias || 0} min={0} onChange={n => set({ validadeDias: n })} />
@@ -269,6 +279,17 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
         <Field label="Condições de pagamento"><textarea rows={3} className={inputCls} value={q.condicoesPagamento} onChange={e => set({ condicoesPagamento: e.target.value })} /></Field>
         <Field label="Prazo de execução"><textarea rows={3} className={inputCls} value={q.prazoExecucao} onChange={e => set({ prazoExecucao: e.target.value })} /></Field>
         <Field label="Observações"><textarea rows={3} className={inputCls} value={q.observacoes} onChange={e => set({ observacoes: e.target.value })} /></Field>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
+        <Field label="Vendedor (comissão)" hint="A comissão é calculada sobre as parcelas recebidas da obra">
+          <input className={inputCls} list="gestao-vendedores" value={q.vendedor || ''} onChange={e => set({ vendedor: e.target.value || undefined })} placeholder="Sem comissão" />
+          <datalist id="gestao-vendedores">{sellers().map(v => <option key={v} value={v} />)}</datalist>
+        </Field>
+        {q.vendedor && (
+          <Field label="% de comissão" hint={`Vazio: ${commissionPct({ vendedor: q.vendedor }, getSettings().comissao)}% (do vendedor ou padrão)`}>
+            <input type="number" step={0.1} min={0} className={inputCls} value={q.comissaoPct ?? ''} onChange={e => set({ comissaoPct: e.target.value === '' ? undefined : Number(e.target.value) })} />
+          </Field>
+        )}
       </div>
       <PaymentFields q={q} set={set} total={docTotals(q.lines || [], q.descontoValor || 0).total} />
       <div className="mt-4"><LinesTotals lines={q.lines || []} desconto={q.descontoValor || 0} onDesconto={n => set({ descontoValor: n })} /></div>

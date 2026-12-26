@@ -31,6 +31,10 @@ export interface GClient extends BaseRecord {
   email: string;
   responsavel: string;
   observacoes?: string;
+  /** forma de pagamento padrão (vai para os orçamentos do cliente) */
+  pagamento?: PaymentTerm;
+  /** condições de pagamento combinadas (texto da proposta) */
+  condicoesPagamento?: string;
 }
 
 export interface Supplier extends BaseRecord {
@@ -204,6 +208,8 @@ export interface QuoteLine {
   precoUnitario: number;
   /** Custo unitário estimado (da composição), para mostrar a margem. */
   custoUnitario: number;
+  /** gerado pela ficha de precificação (refeito a cada sincronização) */
+  fromSheet?: boolean;
 }
 
 /** Arquivo anexado (o conteúdo fica no IndexedDB, ver attachments.ts). */
@@ -262,6 +268,10 @@ export interface Quote extends BaseRecord {
   nfse?: ServiceNfseCodes;
   /** Obra (registro interno de execução/financeiro) criada ao aprovar */
   saleId?: string;
+  /** vendedor (comissão): nome do responsável comercial */
+  vendedor?: string;
+  /** % de comissão deste orçamento (vazio = do vendedor ou padrão) */
+  comissaoPct?: number;
   statusHistory: Array<{ status: QuoteStatus; at: string; by?: string }>;
 }
 
@@ -317,6 +327,18 @@ export interface FinanceEntry extends BaseRecord {
   formaPagamento?: PaymentMethod;
   cancelado?: boolean;
   observacoes?: string;
+  /** compra de material que gerou a parcela */
+  purchaseId?: string;
+  /** contrato de manutenção que gerou a parcela */
+  contractId?: string;
+  /** fechamento de comissão que pagou a comissão desta parcela recebida */
+  commissionPayoutId?: string;
+  /** funcionário (salário da folha) */
+  employeeId?: string;
+  /** folha mensal que gerou a parcela */
+  payrollRunId?: string;
+  /** veículo (abastecimento/manutenção da frota) */
+  vehicleId?: string;
 }
 
 // ------------------------------------------------------------------- diárias
@@ -379,7 +401,17 @@ export interface GestaoSettings {
   quoteValidadeDias: number;
   quoteCondicoes: string;
   quoteObservacoes: string;
-  counters: { orcamento: number; venda: number; fechamento: number; servico: number; precificacao?: number; oportunidade?: number };
+  counters: { orcamento: number; venda: number; fechamento: number; servico: number; precificacao?: number; oportunidade?: number; compra?: number; contrato?: number; material?: number; comissao?: number };
+  /** áreas que cada usuário acessa (id do usuário → áreas); sem registro = todas. Administrador sempre vê tudo. */
+  acessos?: Record<string, GestaoArea[]>;
+  /** comissões de venda */
+  comissao?: CommissionSettings;
+  /** Simples Nacional: anexo e folha (fator R) para estimar a alíquota efetiva */
+  simples?: SimplesSettings;
+  /** carência (dias) e mensagem de cobrança por WhatsApp */
+  cobranca?: { mensagem?: string };
+  /** folha de pagamento (tabelas e percentuais; confira os vigentes com o contador) */
+  rh?: RhSettings;
   /** Valores padrão das novas fichas de precificação */
   sheetRef: SheetRefValues;
   sheetPct: SheetPercents;
@@ -495,6 +527,19 @@ export interface GestaoData {
   interactions: Interaction[];
   tasks: CrmTask[];
   onCall: OnCallSchedule[];
+  audit: AuditEntry[];
+  products: Product[];
+  stockMoves: StockMove[];
+  purchases: Purchase[];
+  contracts: Contract[];
+  commissionPayouts: CommissionPayout[];
+  employees: Employee[];
+  payrollRuns: PayrollRun[];
+  vacations: Vacation[];
+  vehicles: Vehicle[];
+  fuelLogs: FuelLog[];
+  vehicleExpenses: VehicleExpense[];
+  trips: Trip[];
 }
 
 export type CollectionName = keyof GestaoData;
@@ -701,6 +746,8 @@ export interface CrmTask extends BaseRecord {
   colaboradores?: string[];
   /** responsável = plantonista do dia desta escala */
   escalaId?: string;
+  /** visita preventiva gerada por um contrato de manutenção */
+  contractId?: string;
   concluidaEm?: string;
   observacoes?: string;
 }
@@ -732,4 +779,335 @@ export interface OnCallSchedule extends BaseRecord {
   fim?: string;
   ativo?: boolean;
   observacoes?: string;
+}
+
+// ------------------------------------------------------------------ auditoria
+
+export type AuditAction = 'criou' | 'alterou' | 'excluiu' | 'restaurou' | 'conflito';
+export interface AuditChange { campo: string; de: string; para: string }
+
+/** Histórico de alterações (quem, quando, o quê). Gravado pelo store a cada alteração. */
+export interface AuditEntry extends BaseRecord {
+  at: string;
+  userId?: string;
+  userName?: string;
+  action: AuditAction;
+  collection: string;
+  recordId: string;
+  label?: string;
+  changes?: AuditChange[];
+}
+
+// ------------------------------------------------------------------ acessos
+
+/** Áreas do módulo para o controle de acesso por usuário. */
+export type GestaoArea = 'comercial' | 'financeiro' | 'operacional' | 'rh' | 'cadastros';
+
+// ------------------------------------------------------------- materiais e estoque
+
+export interface Product extends BaseRecord {
+  codigo: string;
+  nome: string;
+  unidade: string;
+  categoria?: string;
+  /** abaixo disso aparece em "repor" */
+  estoqueMinimo: number;
+  /** custo de referência quando ainda não houve entrada */
+  custoReferencia: number;
+  fornecedorId?: string;
+  localizacao?: string;
+  ativo: boolean;
+  observacoes?: string;
+  /** códigos do item nas notas dos fornecedores (reconhece o material na próxima importação) */
+  codigosFornecedor?: string[];
+}
+
+export type StockMoveKind = 'entrada' | 'saida' | 'ajuste';
+
+/** Movimento de estoque. Entrada/saída: quantidade positiva; ajuste: + ou −. */
+export interface StockMove extends BaseRecord {
+  productId: string;
+  data: string;
+  tipo: StockMoveKind;
+  quantidade: number;
+  /** entrada: custo pago por unidade; saída: custo médio na data (gravado na saída) */
+  custoUnitario: number;
+  /** saída para uma obra (entra no custo real dela) */
+  saleId?: string;
+  purchaseId?: string;
+  observacao?: string;
+}
+
+// ------------------------------------------------------------------ compras
+
+export type PurchaseStatus = 'rascunho' | 'enviado' | 'recebido' | 'cancelado';
+
+export interface PurchaseItem {
+  id: string;
+  productId?: string;
+  descricao: string;
+  unidade: string;
+  quantidade: number;
+  custoUnitario: number;
+}
+
+/** Pedido de compra a fornecedor. Com obra: vai direto para a obra; sem obra: entra no estoque. */
+export interface Purchase extends BaseRecord {
+  numero: string;
+  supplierId?: string;
+  data: string;
+  previsaoEntrega?: string;
+  status: PurchaseStatus;
+  itens: PurchaseItem[];
+  frete: number;
+  desconto: number;
+  /** compra direto para a obra (não passa pelo estoque) */
+  saleId?: string;
+  /** parcelas a pagar */
+  parcelas: number;
+  primeiroVencimento?: string;
+  intervaloDias?: number;
+  contaId?: string;
+  recebidoEm?: string;
+  observacoes?: string;
+  /** nota fiscal do fornecedor (importada do XML, PDF ou foto) */
+  notaNumero?: string;
+  notaSerie?: string;
+  notaChave?: string;
+}
+
+// ------------------------------------------------------------------ contratos
+
+export type ContractStatus = 'ativo' | 'suspenso' | 'encerrado';
+export type ReadjustIndex = 'IPCA' | 'IGP-M' | 'INPC' | 'fixo' | 'nenhum';
+export type VisitFrequency = 'nenhuma' | 'mensal' | 'bimestral' | 'trimestral' | 'semestral' | 'anual';
+
+export interface ContractReadjust { data: string; pct: number; valorAnterior: number; valorNovo: number; indice: ReadjustIndex; obs?: string }
+
+/** Contrato de manutenção: faturamento recorrente, reajuste anual e visitas programadas. */
+export interface Contract extends BaseRecord {
+  numero: string;
+  clientId: string;
+  titulo: string;
+  escopo?: string;
+  /** aaaa-mm-dd */
+  inicio: string;
+  fim?: string;
+  valorMensal: number;
+  diaVencimento: number;
+  frequencia: RecurringFrequency;
+  indice: ReadjustIndex;
+  /** % do reajuste quando o índice é fixo */
+  pctFixo?: number;
+  reajustes: ContractReadjust[];
+  visitas: VisitFrequency;
+  /** dia do mês preferido para as visitas */
+  diaVisita?: number;
+  responsavel?: string;
+  /** prazo de atendimento de chamados (horas) */
+  slaHoras?: number;
+  status: ContractStatus;
+  contaId?: string;
+  categoriaId?: string;
+  /** conta recorrente que gera as parcelas */
+  recurringId?: string;
+  quoteId?: string;
+  observacoes?: string;
+}
+
+// ------------------------------------------------------------------ comissões
+
+export interface CommissionSettings {
+  /** % padrão sobre o valor recebido */
+  padraoPct: number;
+  /** % por vendedor (nome → %) */
+  porVendedor?: Record<string, number>;
+}
+
+/** Fechamento das comissões de um vendedor (gera a conta a pagar). */
+export interface CommissionPayout extends BaseRecord {
+  numero: string;
+  vendedor: string;
+  /** parcelas recebidas incluídas */
+  entryIds: string[];
+  base: number;
+  total: number;
+  entryId?: string;
+  data: string;
+}
+
+// ------------------------------------------------------------------ Simples Nacional
+
+export type SimplesAnexo = 'III' | 'IV' | 'V';
+export interface SimplesSettings {
+  anexo: SimplesAnexo;
+  /** folha de salários dos últimos 12 meses (com pró-labore e encargos), para o fator R */
+  folha12m?: number;
+}
+
+// ------------------------------------------------------------------ RH
+
+export type EmploymentType = 'clt' | 'pro_labore' | 'estagio' | 'pj';
+
+/** Documento com validade (ASO, CNH, contrato de experiência...). */
+export interface EmployeeDoc { id: string; tipo: string; descricao?: string; validade?: string }
+
+export interface Employee extends BaseRecord {
+  nome: string;
+  cpf: string;
+  cargo: string;
+  telefone?: string;
+  email?: string;
+  /** aaaa-mm-dd */
+  admissao: string;
+  demissao?: string;
+  vinculo: EmploymentType;
+  salarioBase: number;
+  /** adicional de periculosidade (eletricidade) */
+  periculosidade: boolean;
+  dependentesIR: number;
+  /** custo do vale-transporte por dia útil */
+  valeTransporteDia?: number;
+  /** dias úteis no mês para o VT (padrão 22) */
+  diasVT?: number;
+  /** desconta 6% do salário de VT (padrão sim) */
+  descontaVT?: boolean;
+  valeRefeicaoMes?: number;
+  planoSaudeMes?: number;
+  outrosBeneficiosMes?: number;
+  pix?: string;
+  banco?: string;
+  documentos: EmployeeDoc[];
+  ativo: boolean;
+  observacoes?: string;
+}
+
+/** Apropriação do custo do funcionário nas obras (% do mês). */
+export interface PayrollRateio { saleId: string; pct: number }
+
+/** Lançamentos do funcionário no mês. */
+export interface PayslipLine {
+  employeeId: string;
+  /** dias trabalhados no mês (30 = mês cheio) */
+  dias: number;
+  he50: number;
+  he100: number;
+  faltas: number;
+  outrosProventos: number;
+  outrosDescontos: number;
+  adiantamento: number;
+  rateio: PayrollRateio[];
+  /** valores informados pela contabilidade (substituem o cálculo) */
+  inssManual?: number;
+  irrfManual?: number;
+  obs?: string;
+}
+
+export type PayrollRunStatus = 'aberta' | 'fechada';
+
+/** Folha mensal (gerencial): proventos, descontos, encargos e custo de cada funcionário. */
+export interface PayrollRun extends BaseRecord {
+  /** aaaa-mm */
+  competencia: string;
+  status: PayrollRunStatus;
+  linhas: PayslipLine[];
+  fechadaEm?: string;
+  vencimentoSalarios?: string;
+}
+
+export interface Vacation extends BaseRecord {
+  employeeId: string;
+  inicio: string;
+  dias: number;
+  /** dias vendidos (abono pecuniário) */
+  abonoDias?: number;
+  obs?: string;
+}
+
+export interface RhSettings {
+  /** INSS do empregado: [teto da faixa, alíquota %] (progressivo) */
+  inss: Array<[number, number]>;
+  /** IRRF mensal: [teto da faixa, alíquota %, parcela a deduzir] */
+  irrf: Array<[number, number, number]>;
+  irrfDependente: number;
+  /** desconto simplificado mensal (usa o mais vantajoso) */
+  irrfSimplificado: number;
+  /** redução do IR para rendimentos até R$ 7.350 (Lei 15.270/2025, a partir de 2026) */
+  redutorLei15270: boolean;
+  fgtsPct: number;
+  /** INSS patronal + RAT + terceiros (no Simples Anexo III/V: 0, já está no DAS) */
+  patronalPct: number;
+  /** dia do pagamento dos salários no mês seguinte */
+  diaSalario: number;
+  periculosidadePct: number;
+}
+
+// ------------------------------------------------------------------ frota
+
+export type VehicleKind = 'carro' | 'utilitario' | 'caminhonete' | 'caminhao' | 'moto' | 'outro';
+export type FuelType = 'gasolina' | 'etanol' | 'flex' | 'diesel' | 'gnv' | 'eletrico';
+
+export interface Vehicle extends BaseRecord {
+  placa: string;
+  modelo: string;
+  marca?: string;
+  ano?: number;
+  tipo: VehicleKind;
+  combustivel: FuelType;
+  /** hodômetro quando entrou no sistema */
+  kmInicial: number;
+  renavam?: string;
+  /** vencimentos (aaaa-mm-dd) */
+  licenciamento?: string;
+  seguroValidade?: string;
+  ipvaVencimento?: string;
+  /** próxima revisão */
+  revisaoKm?: number;
+  revisaoData?: string;
+  responsavel?: string;
+  ativo: boolean;
+  observacoes?: string;
+}
+
+export interface FuelLog extends BaseRecord {
+  vehicleId: string;
+  data: string;
+  /** hodômetro no abastecimento */
+  km: number;
+  litros: number;
+  valor: number;
+  posto?: string;
+  motorista?: string;
+  tanqueCheio?: boolean;
+  /** conta a pagar gerada */
+  entryId?: string;
+}
+
+export type VehicleExpenseKind = 'preventiva' | 'corretiva' | 'pneus' | 'ipva' | 'seguro' | 'licenciamento' | 'multa' | 'lavagem' | 'pedagio' | 'outro';
+
+export interface VehicleExpense extends BaseRecord {
+  vehicleId: string;
+  data: string;
+  km?: number;
+  tipo: VehicleExpenseKind;
+  descricao: string;
+  valor: number;
+  supplierId?: string;
+  entryId?: string;
+  /** manutenção: quando fazer a próxima */
+  proximaKm?: number;
+  proximaData?: string;
+}
+
+/** Diário de bordo: uso do veículo (km) numa obra. */
+export interface Trip extends BaseRecord {
+  vehicleId: string;
+  data: string;
+  kmInicial: number;
+  kmFinal: number;
+  saleId?: string;
+  motorista?: string;
+  destino?: string;
+  /** custo por km do veículo na data (entra no custo da obra) */
+  custoKm: number;
 }

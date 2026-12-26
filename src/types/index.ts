@@ -200,11 +200,18 @@ export interface Client {
   responsavel: string;
   cargoResponsavel: string;
   observacoes?: string;
+  /** Gestão: forma de pagamento padrão do cliente (vai para os orçamentos) */
+  pagamento?: ClientPaymentTerm;
+  /** Gestão: condições de pagamento combinadas com o cliente (texto da proposta) */
+  condicoesPagamento?: string;
   createdAt: string;
   updatedAt: string;
   deletedAt?: string; // Exclusão lógica (propagada ao Supabase)
   syncStatus?: 'synced' | 'pending' | 'conflict';
 }
+
+/** À vista, a prazo (dias) ou parcelado: mesmo formato do orçamento da Gestão. */
+export interface ClientPaymentTerm { tipo: 'avista' | 'prazo' | 'parcelado'; dias?: number; parcelas?: number; primeiraDias?: number; intervaloDias?: number }
 
 export type ServiceOrderStatus =
   | 'aberta'

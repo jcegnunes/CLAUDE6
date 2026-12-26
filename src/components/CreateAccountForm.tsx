@@ -17,7 +17,8 @@ const onlyDigits = (s: string) => s.replace(/\D/g, '');
 const MODULE_OPTIONS: Array<{ id: string; label: string; hint: string }> = [
   { id: 'spda', label: 'SPDA', hint: 'Inspeção e ensaios de SPDA (NBR 5419), laudos e relatórios' },
   { id: 'ensaios', label: 'Ensaios de EPI', hint: 'Ensaios dielétricos de EPI/EPC, laudos e certificados' },
-  { id: 'treinamentos', label: 'Treinamentos', hint: 'Turmas e certificados de treinamento (NR-10, NR-35…)' }
+  { id: 'treinamentos', label: 'Treinamentos', hint: 'Turmas e certificados de treinamento (NR-10, NR-35…)' },
+  { id: 'gestao', label: 'Gestão', hint: 'CRM comercial, orçamentos, contas a pagar e a receber, NFS-e e DRE' }
 ];
 function formatDoc(v: string): string {
   const d = onlyDigits(v).slice(0, 14);

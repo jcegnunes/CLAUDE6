@@ -430,7 +430,8 @@ export default function App() {
     .concat(PLATFORM_MODULES
       .filter(m => isModuleEnabled(DielectricStorageService.getCompanyInfo(), m.id) && canSeeModule(m, currentUser) && canUseModule(currentUser, m.id))
       .flatMap(m => [...(m.settingsItems || []), ...(m.menuItems || [])]
-        .filter(it => it.id === activeView && it.id !== m.id && it.roles.includes(currentUser.role)))
+        .filter(it => it.id === activeView && it.id !== m.id && it.roles.includes(currentUser.role)
+          && (!('visible' in it) || !it.visible || it.visible())))
       .map(it => (it.View ? <it.View key={`${prefix}_${it.id}`} /> : null)));
 
   // If this device was opened by scanning the remote camera QR code on a mobile phone

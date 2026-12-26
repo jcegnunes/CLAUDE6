@@ -38,6 +38,8 @@ export interface PlatformModule {
    */
   menuItems?: Array<Omit<ModuleSettingsItem, 'View'> & {
     View?: ComponentType<Record<string, never>>;
+    /** Regra extra do módulo para mostrar o item ao usuário logado (ex.: acesso por área na Gestão) */
+    visible?: () => boolean;
     /** Item solto no topo do menu (fora do bloco do módulo), ex.: Dashboard */
     top?: boolean;
     /** Submenu do módulo onde o item aparece (id de menuSections), ex.: 'financeiro' */

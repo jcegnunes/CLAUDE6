@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { active, host, saleLabel, saveClient } from '../repository';
+import { ClientPaymentEditor } from './ClientPaymentEditor';
 import type { EntryType, GClient } from '../types';
 import { btnPrimary, btnSecondary, Field, inputCls, Modal, notify } from './ui';
 import { ClientsView } from '../../../views/ClientsView';
@@ -70,6 +71,7 @@ export const ClientForm: React.FC<{ initial?: Partial<GClient>; onClose: () => v
         <Field label="Cidade"><input className={inputCls} value={c.cidade} onChange={e => set({ cidade: e.target.value })} /></Field>
         <Field label="UF"><input className={inputCls} maxLength={2} value={c.estado} onChange={e => set({ estado: e.target.value.toUpperCase() })} /></Field>
         <Field label="Observações" className="sm:col-span-2"><textarea className={inputCls} rows={2} value={c.observacoes} onChange={e => set({ observacoes: e.target.value })} /></Field>
+        <div className="sm:col-span-2"><ClientPaymentEditor pagamento={c.pagamento} condicoes={c.condicoesPagamento} onChange={p => set({ pagamento: p.pagamento, condicoesPagamento: p.condicoesPagamento || undefined })} /></div>
       </div>
     </Modal>
   );

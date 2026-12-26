@@ -31,7 +31,9 @@ export function toGClient(c: Client): GClient {
     telefone: c.telefone || c.whatsapp || '',
     email: c.email || '',
     responsavel: c.responsavel || '',
-    observacoes: c.observacoes
+    observacoes: c.observacoes,
+    pagamento: c.pagamento,
+    condicoesPagamento: c.condicoesPagamento
   };
 }
 
@@ -56,6 +58,8 @@ export function toPlatformClient(g: Partial<GClient>, prev?: Client): Client {
     email: g.email ?? prev?.email ?? '',
     responsavel: g.responsavel ?? prev?.responsavel ?? '',
     observacoes: g.observacoes ?? prev?.observacoes,
+    pagamento: 'pagamento' in g ? g.pagamento : prev?.pagamento,
+    condicoesPagamento: g.condicoesPagamento ?? prev?.condicoesPagamento,
     updatedAt: now
   } as Client;
 }
@@ -103,4 +107,12 @@ export function importLocalClients(list: GClient[]): Record<string, string> {
     map[c.id] = saved.id;
   }
   return map;
+}
+
+/** Usuários da empresa que usam a Gestão (para o acesso por área e as comissões). */
+export function companyUsers(): Array<{ id: string; name: string; role: string }> {
+  return DielectricStorageService.getUsers(companyId() || undefined)
+    .filter(u => u && u.id && (u.role === 'admin' || u.role === 'administrativo'))
+    .map(u => ({ id: u.id, name: u.name, role: u.role }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }

@@ -9,6 +9,10 @@ import { active, generateReceivables, saleStatusPatch, saleEntries, saleRealCost
 import { addDays, dateBr, docTotals, paymentDays, entrySituation, ENTRY_SITUATION_LABEL, money, pct, round2, SALE_STATUS_LABEL, todayIso } from '../rules';
 import type { Sale, SaleStatus } from '../types';
 import { AccountSelect } from './pickers';
+import { obraResult } from '../erp';
+import { salePayrollCost } from '../rh';
+import { saleFleetCost } from '../fleet';
+import { CostTable } from './CostTable';
 import { Badge, btnPrimary, btnSecondary, Field, inputCls, Modal, MoneyInput, notify, NumberInput, tdCls, useGestaoData } from './ui';
 
 export const EXEC_STATUS_LABEL: Record<SaleStatus, string> = { ...SALE_STATUS_LABEL, aberta: 'Aguardando início' };
@@ -22,7 +26,10 @@ export const ObraPanel: React.FC<{ sale: Sale }> = ({ sale: initial }) => {
   const ents = saleEntries(sale.id).filter(e => e.tipo === 'receber').sort((a, b) => a.vencimento.localeCompare(b.vencimento));
   const lancado = round2(ents.filter(e => !e.cancelado).reduce((a, e) => a + e.valor, 0));
   const recebido = round2(ents.filter(e => e.pagoEm && !e.cancelado).reduce((a, e) => a + e.valor, 0));
-  const cost = saleRealCost(sale.id);
+  const base = saleRealCost(sale.id);
+  const folha = salePayrollCost(sale.id);
+  const frota = saleFleetCost(sale.id);
+  const cost = { ...base, folha, frota, total: round2(base.total + folha + frota) };
   const realMargin = t.total - cost.total;
   const setExec = (p: Partial<Sale>) => upsertRecord('sales', { ...sale, ...p });
 
@@ -68,13 +75,17 @@ export const ObraPanel: React.FC<{ sale: Sale }> = ({ sale: initial }) => {
           <h4 className="font-bold text-xs text-slate-800 mb-2">Resultado real da obra</h4>
           <div className="flex justify-between"><span>Valor do orçamento</span><b>{money(t.total)}</b></div>
           <div className="flex justify-between text-slate-600"><span>Diárias trabalhadas nesta obra</span><span>− {money(cost.diarias)}</span></div>
-          <div className="flex justify-between text-slate-600"><span>Contas a pagar vinculadas</span><span>− {money(cost.pagar)}</span></div>
+          <div className="flex justify-between text-slate-600"><span>Contas a pagar e compras vinculadas</span><span>− {money(cost.pagar)}</span></div>
+          {cost.estoque > 0 && <div className="flex justify-between text-slate-600"><span>Materiais tirados do estoque</span><span>− {money(cost.estoque)}</span></div>}
+          {cost.folha > 0 && <div className="flex justify-between text-slate-600"><span>Funcionários (folha rateada)</span><span>− {money(cost.folha)}</span></div>}
+          {cost.frota > 0 && <div className="flex justify-between text-slate-600"><span>Veículos (diário de bordo)</span><span>− {money(cost.frota)}</span></div>}
           <div className={`flex justify-between border-t border-slate-200 pt-1 font-bold ${realMargin < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
             <span>Margem real (antes de impostos)</span><span>{money(realMargin)} ({pct(t.total ? (realMargin / t.total) * 100 : 0)})</span>
           </div>
           <div className="flex justify-between text-slate-400"><span>Custo direto orçado</span><span>{money(t.custo)}</span></div>
           {cost.total > t.custo && t.custo > 0 && <p className="text-amber-700 font-semibold">Custo real {pct(((cost.total - t.custo) / t.custo) * 100)} acima do orçado.</p>}
-          <p className="text-[10px] text-slate-400 pt-1">Vincule diárias e contas a pagar a este orçamento para somar aqui.</p>
+          <details className="pt-2"><summary className="cursor-pointer font-semibold text-blue-700">Orçado x realizado por natureza</summary><div className="mt-2"><CostTable r={obraResult(sale)} /></div></details>
+          <p className="text-[10px] text-slate-400 pt-1">Vincule diárias, contas a pagar, compras e saídas de estoque a esta obra para somar aqui.</p>
         </div>
       </div>
       {gen && <GenerateReceivables sale={sale} restante={round2(t.total - lancado)} onClose={() => setGen(false)} />}

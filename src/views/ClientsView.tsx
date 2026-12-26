@@ -25,6 +25,8 @@ import { DielectricStorageService } from '../services/syncEngine';
 import { lookupCep } from '../services/addressService';
 import { lookupCnpj, formatCnpj } from '../services/cnpjService';
 import { quoteStatsByClient, money } from '../modules/gestao/clientStats';
+import { ClientPaymentEditor } from '../modules/gestao/views/ClientPaymentEditor';
+import type { ClientPaymentTerm } from '../types';
 
 interface ClientsViewProps {
   /**
@@ -68,6 +70,9 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
   const [addressZip, setAddressZip] = useState('');
   // Módulo dono do cliente ('' = usa o módulo atual ao criar; nos Ensaios de EPI = antigo/compartilhado)
   const [moduleScope, setModuleScope] = useState('');
+  // Gestão: condições de pagamento do cliente
+  const [pagamento, setPagamento] = useState<ClientPaymentTerm | undefined>(undefined);
+  const [condicoesPagamento, setCondicoesPagamento] = useState('');
 
   const loadClients = () => {
     // cada módulo com a sua lista: mostra só os clientes do módulo atual (+ antigos sem marca)
@@ -161,6 +166,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
     setCnpjLookupError(null);
     setCnpjLookupSuccess(null);
     setEditingClientId(null);
+    setPagamento(undefined);
+    setCondicoesPagamento('');
     // Novo cliente já nasce no módulo atual (SPDA, Ensaios…); vazio = compartilhado.
     setModuleScope(DielectricStorageService.getSessionModule() || '');
   };
@@ -189,6 +196,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
     setAddressState(client.estado || '');
     setAddressZip(client.cep || '');
     setModuleScope(client.module || '');
+    setPagamento(client.pagamento);
+    setCondicoesPagamento(client.condicoesPagamento || '');
     setCnpjLookupError(null);
     setCnpjLookupSuccess(null);
     setIsAddModalOpen(true);
@@ -212,6 +221,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
     setAddressState(existingClient.estado || '');
     setAddressZip(existingClient.cep || '');
     setModuleScope(existingClient.module || '');
+    setPagamento(existingClient.pagamento);
+    setCondicoesPagamento(existingClient.condicoesPagamento || '');
     setCnpjLookupError(null);
     setCnpjLookupSuccess(`Modo de edição habilitado para ${existingClient.nomeFantasia || existingClient.razaoSocial}.`);
   };
@@ -300,6 +311,9 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
       estado: addressState.trim().toUpperCase() || 'SP',
       cep: addressZip.trim() || '00000-000',
       module: moduleScope || undefined,
+      observacoes: existingClient?.observacoes,
+      pagamento,
+      condicoesPagamento: condicoesPagamento.trim() || undefined,
       createdAt: existingClient?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -742,6 +756,13 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
                   </select>
                   <p className="text-[11px] text-slate-500 mt-1">No módulo SPDA aparecem os clientes marcados como “SPDA” (e os “Compartilhado”). Marque como “Ensaios de EPI” para que o cliente fique só nos ensaios.</p>
                 </div>
+
+                {(DielectricStorageService.getSessionModule() === 'gestao' || moduleScope === 'gestao') && (
+                  <div className="col-span-full">
+                    <ClientPaymentEditor pagamento={pagamento} condicoes={condicoesPagamento}
+                      onChange={p => { setPagamento(p.pagamento); setCondicoesPagamento(p.condicoesPagamento || ''); }} />
+                  </div>
+                )}
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Nome do Contato / Responsável</label>

@@ -6,10 +6,10 @@ import { host, importLocalClients } from './host.platform';
 import { active, batch, configureStore, getCollection, getSettings, importAll as importStore, removeRecord, saveSettings, upsertRecord } from './store';
 import { ANDAMENTO_SALE, dailyLogTotal, directCost, docTotals, formatNumber, newId, payrollTotals, round2, splitInstallments, todayIso } from './rules';
 import type {
-  Category, DailyLog, ExpenseKind, Opportunity, QuoteLine, FinanceAccount, FinanceEntry, GClient, PaymentMethod, Payroll, Quote, QuoteAndamento, QuoteStatus, Sale, SaleStatus, ServiceItem, ServiceNfseCodes, Supplier, Worker
+  BaseRecord, CollectionName, Category,DailyLog, ExpenseKind, Opportunity, QuoteLine, FinanceAccount, FinanceEntry, GClient, PaymentMethod, Payroll, Quote, QuoteAndamento, QuoteStatus, Sale, SaleStatus, ServiceItem, ServiceNfseCodes, Supplier, Worker
 } from './types';
 
-configureStore({ companyId: () => host.companyId(), userName: () => host.currentUser()?.name || '' });
+configureStore({ companyId: () => host.companyId(), userName: () => host.currentUser()?.name || '', userId: () => host.currentUser()?.id || '' });
 
 export { host };
 export { active, getCollection, getSettings, saveSettings, removeRecord, upsertRecord, subscribe, exportAll, clearAll } from './store';
@@ -39,15 +39,87 @@ export function importAll(payload: unknown): { clientes: number } {
 }
 
 // ------------------------------------------------------------- numeração
-type CounterKey = 'orcamento' | 'venda' | 'fechamento' | 'servico' | 'precificacao' | 'oportunidade';
-const PREFIX: Record<CounterKey, string> = { orcamento: 'ORC', venda: 'VND', fechamento: 'DIA', servico: 'SRV', precificacao: 'PRC', oportunidade: 'OPT' };
+export type CounterKey = 'orcamento' | 'venda' | 'fechamento' | 'servico' | 'precificacao' | 'oportunidade' | 'compra' | 'contrato' | 'material' | 'comissao';
+const PREFIX: Record<CounterKey, string> = {
+  orcamento: 'ORC', venda: 'VND', fechamento: 'DIA', servico: 'SRV', precificacao: 'PRC', oportunidade: 'OPT',
+  compra: 'CMP', contrato: 'CTR', material: 'MAT', comissao: 'COM'
+};
+/** Coleção e campo onde cada número fica (para conferir os números já usados). */
+const NUMBERED: Record<CounterKey, { col: CollectionName; field: string }> = {
+  orcamento: { col: 'quotes', field: 'numero' }, venda: { col: 'sales', field: 'numero' }, fechamento: { col: 'payrolls', field: 'numero' },
+  servico: { col: 'services', field: 'codigo' }, precificacao: { col: 'pricingSheets', field: 'numero' }, oportunidade: { col: 'opportunities', field: 'numero' },
+  compra: { col: 'purchases', field: 'numero' }, contrato: { col: 'contracts', field: 'numero' }, material: { col: 'products', field: 'codigo' },
+  comissao: { col: 'commissionPayouts', field: 'numero' }
+};
+const YEARLESS = new Set<CounterKey>(['servico', 'material']);
 
+const formatKey = (key: CounterKey, seq: number, year = new Date().getFullYear()) =>
+  (YEARLESS.has(key) ? `${PREFIX[key]}-${String(seq).padStart(3, '0')}` : formatNumber(PREFIX[key], year, seq));
+
+/** Maior sequência já usada (inclusive em registros vindos de outros aparelhos). */
+export function maxUsedSeq(key: CounterKey, year = new Date().getFullYear()): number {
+  const { col, field } = NUMBERED[key];
+  const re = YEARLESS.has(key) ? new RegExp(`^${PREFIX[key]}-(\\d+)$`) : new RegExp(`^${PREFIX[key]}-${year}-(\\d+)$`);
+  let max = 0;
+  (getCollection(col) as unknown as Array<Record<string, unknown>>).forEach(r => {
+    const m = re.exec(String(r[field] || ''));
+    if (m) max = Math.max(max, Number(m[1]));
+  });
+  return max;
+}
+
+/**
+ * Próximo número: o maior entre o contador e os números já existentes (a
+ * sincronização traz os criados em outros aparelhos e o contador é mesclado pelo maior).
+ */
 export function nextNumber(key: CounterKey): string {
   const s = getSettings();
-  const seq = (s.counters[key] || 0) + 1;
+  const counters = s.counters as Record<string, number | undefined>;
+  const seq = Math.max(counters[key] || 0, maxUsedSeq(key)) + 1;
   saveSettings({ counters: { ...s.counters, [key]: seq } });
-  if (key === 'servico') return `${PREFIX[key]}-${String(seq).padStart(3, '0')}`;
-  return formatNumber(PREFIX[key], new Date().getFullYear(), seq);
+  return formatKey(key, seq);
+}
+
+export interface DuplicateNumber { key: CounterKey; numero: string; ids: string[] }
+
+/** Números repetidos (dois aparelhos sem conexão criaram o mesmo número). */
+export function duplicateNumbers(): DuplicateNumber[] {
+  const out: DuplicateNumber[] = [];
+  (Object.keys(NUMBERED) as CounterKey[]).forEach(key => {
+    const { col, field } = NUMBERED[key];
+    const by = new Map<string, string[]>();
+    (active(col) as unknown as Array<Record<string, unknown>>).forEach(r => {
+      const n = String(r[field] || '');
+      if (!n) return;
+      by.set(n, [...(by.get(n) || []), String(r.id)]);
+    });
+    by.forEach((ids, numero) => { if (ids.length > 1) out.push({ key, numero, ids }); });
+  });
+  return out;
+}
+
+/**
+ * Renumera os repetidos: fica o mais antigo; os outros ganham número novo, menos
+ * orçamentos que já saíram para o cliente (enviado/aprovado), que só são avisados.
+ */
+export function fixDuplicateNumbers(): { renumerados: string[]; pendentes: DuplicateNumber[] } {
+  const renumerados: string[] = [];
+  const pendentes: DuplicateNumber[] = [];
+  duplicateNumbers().forEach(d => {
+    const { col, field } = NUMBERED[d.key];
+    const recs = (active(col) as unknown as Array<Record<string, unknown> & BaseRecord>)
+      .filter(r => d.ids.includes(r.id))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    let blocked = false;
+    recs.slice(1).forEach(r => {
+      if (d.key === 'orcamento' && r.status !== 'rascunho') { blocked = true; return; }
+      const novo = nextNumber(d.key);
+      upsertRecord(col, { ...r, [field]: novo } as never);
+      renumerados.push(`${d.numero} → ${novo}`);
+    });
+    if (blocked) pendentes.push(d);
+  });
+  return { renumerados, pendentes };
 }
 
 // -------------------------------------------------------- dados iniciais
@@ -350,10 +422,13 @@ export function saleEntries(saleId: string): FinanceEntry[] {
 }
 
 /** Custos reais lançados na venda: contas a pagar vinculadas + diárias trabalhadas nela. */
-export function saleRealCost(saleId: string): { pagar: number; diarias: number; total: number } {
+export function saleRealCost(saleId: string): { pagar: number; diarias: number; estoque: number; total: number } {
   const pagar = active('entries').filter(e => e.saleId === saleId && e.tipo === 'pagar' && !e.cancelado && !e.payrollId).reduce((s, e) => s + e.valor, 0);
   const diarias = active('dailyLogs').filter(l => l.saleId === saleId).reduce((s, l) => s + dailyLogTotal(l), 0);
-  return { pagar: Math.round(pagar * 100) / 100, diarias: Math.round(diarias * 100) / 100, total: Math.round((pagar + diarias) * 100) / 100 };
+  // materiais tirados do estoque para esta obra (pelo custo médio da saída)
+  const estoque = active('stockMoves').filter(m => m.saleId === saleId && m.tipo === 'saida').reduce((s, m) => s + m.quantidade * m.custoUnitario, 0);
+  const r = (n: number) => Math.round(n * 100) / 100;
+  return { pagar: r(pagar), diarias: r(diarias), estoque: r(estoque), total: r(pagar + diarias + estoque) };
 }
 
 /** Gera as parcelas a receber da venda. */
@@ -466,7 +541,7 @@ export function undoPayroll(p: Payroll): void {
 }
 
 // ------------------------------------------- fichas de precificação (planilha)
-import { calcSheet, dailyLogTotal as logTotal } from './rules';
+import { calcSheet, dailyLogTotal as logTotal, lineKind } from './rules';
 import type { PricingSheet, SheetRealized } from './types';
 
 export function newSheetDraft(): Partial<PricingSheet> {
@@ -488,6 +563,9 @@ export function duplicateSheet(s: PricingSheet): PricingSheet {
   return saveSheet({ ...rest, data: todayIso(), status: 'em_elaboracao', descricao: s.descricao + ' (cópia)', realizado: { materiais: 0, maoObraTerceira: 0, maoObraEngenharia: 0, despesasOperacionais: 0 } });
 }
 
+/** Linha de materiais criada pela ficha (versões antigas lançavam "Materiais" em verba): é refeita, não mantida. */
+export const isSheetMaterialLine = (l: QuoteLine) => !!l.fromSheet || (l.unidade === 'vb' && /^Materiais( e locações)?$/.test(l.descricao.trim()));
+
 /** Ficha de precificação que gerou o orçamento (se houver). */
 export function sheetForQuote(quoteId?: string): PricingSheet | undefined {
   return quoteId ? active('pricingSheets').find(s => s.quoteId === quoteId) : undefined;
@@ -496,16 +574,19 @@ export function sheetForQuote(quoteId?: string): PricingSheet | undefined {
 /** Cria ou atualiza o orçamento com o valor da proposta da ficha (aprovado: a obra acompanha). */
 export function quoteFromSheet(s: PricingSheet): Quote {
   const c = calcSheet(s);
-  // mesmo fator (margem, imposto e desconto) sobre materiais e serviço: a soma é o valor da proposta
   const r2 = (v: number) => Math.round(v * 100) / 100;
-  const fator = c.subtotal > 0 ? c.valorProposta / c.subtotal : 1;
-  const matPreco = r2(c.totalMateriais * fator);
-  const lines: QuoteLine[] = [{ id: newId(), tipo: 'servico', descricao: s.descricao || 'Serviço', unidade: 'serviço', quantidade: 1, precoUnitario: r2(r2(c.valorProposta) - matPreco), custoUnitario: r2(c.subtotal - c.totalMateriais) }];
-  if (c.totalMateriais > 0) lines.push({ id: newId(), tipo: 'material', descricao: 'Materiais' + (s.locacoes ? ' e locações' : ''), unidade: 'vb', quantidade: 1, precoUnitario: matPreco, custoUnitario: r2(c.totalMateriais) });
   const existing = s.quoteId ? getCollection('quotes').find(q => q.id === s.quoteId && !q.deletedAt) : undefined;
+  // o valor da proposta (materiais da ficha inclusos) vai todo como prestação de serviço; o custo
+  // continua com os materiais, para a margem. Material só aparece se for incluído no próprio orçamento.
+  const lines: QuoteLine[] = [
+    { id: newId(), tipo: 'servico', descricao: s.descricao || 'Serviço', unidade: 'serviço', quantidade: 1, precoUnitario: r2(c.valorProposta), custoUnitario: r2(c.subtotal), fromSheet: true },
+    ...(existing?.lines || []).filter(l => lineKind(l) === 'material' && !isSheetMaterialLine(l))
+  ];
   const quote = existing
     ? saveQuote({ ...existing, clientId: s.clientId, titulo: s.descricao, lines, condicoesPagamento: s.condPagamento })
-    : saveQuote({ ...newQuoteDraft(), clientId: s.clientId, titulo: s.descricao, dataEmissao: s.data, lines, condicoesPagamento: s.condPagamento, observacoes: s.observacao || getSettings().quoteObservacoes });
+    : saveQuote({ ...newQuoteDraft(), clientId: s.clientId, titulo: s.descricao, dataEmissao: s.data, lines, condicoesPagamento: s.condPagamento, observacoes: s.observacao || getSettings().quoteObservacoes,
+      // forma de pagamento padrão do cliente (o texto já veio na ficha)
+      ...(host.findClient(s.clientId)?.pagamento ? { pagamento: { ...host.findClient(s.clientId)!.pagamento! } } : {}) });
   upsertRecord('pricingSheets', { ...s, quoteId: quote.id });
   return quote;
 }

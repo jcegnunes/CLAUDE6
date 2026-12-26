@@ -1,9 +1,11 @@
 /** Contas a receber e contas a pagar (mesma tela, filtrada pelo tipo). */
 import React, { useState } from 'react';
-import { CheckCircle2, Pencil, Plus, ReceiptText, Repeat, RotateCcw, Trash2, Wallet } from 'lucide-react';
+import { CheckCircle2, Pencil, Plus, QrCode, ReceiptText, Repeat, RotateCcw, Trash2, Wallet } from 'lucide-react';
+import { ChargeDialog } from './ChargeDialog';
 import { NfseEmitDialog } from './NfseView';
 import { draftFor, nfseOfEntry, type EmissionDraft } from '../nfse/service';
 import { RecurringDialog } from './RecurringDialog';
+import { ImportNotaButtons } from './ImportNotaDialog';
 import {
   accountName, active, categoryName, clientName, getCollection, host, reopenEntry, removeRecord, saleLabel, saveEntries, settleEntry,
   supplierName, workerName
@@ -29,6 +31,7 @@ export const FinanceView: React.FC<{ tipo: EntryType }> = ({ tipo }) => {
   const [settling, setSettling] = useState<FinanceEntry | null>(null);
   const [recorrentes, setRecorrentes] = useState(false);
   const [nfse, setNfse] = useState<EmissionDraft | null>(null);
+  const [charging, setCharging] = useState<FinanceEntry | null>(null);
   const rec = tipo === 'receber';
   const today = todayIso();
   const in7 = addDays(today, 7);
@@ -56,6 +59,7 @@ export const FinanceView: React.FC<{ tipo: EntryType }> = ({ tipo }) => {
       <PageHeader title={rec ? 'Contas a receber' : 'Contas a pagar'}
         subtitle={rec ? 'Parcelas de orçamentos aprovados e outras receitas. Dê baixa quando o dinheiro entrar.' : 'Despesas, fornecedores e diárias fechadas. Dê baixa quando pagar.'}
         actions={<>
+          {!rec && <ImportNotaButtons mode="pagar" />}
           <button type="button" className={btnSecondary} onClick={() => setRecorrentes(true)}><Repeat className="w-4 h-4" /> Recorrentes ({active('recurring').filter(r => r.tipo === tipo && r.ativo).length})</button>
           <button type="button" className={btnPrimary} onClick={() => setEditing(blank())}><Plus className="w-4 h-4" /> {rec ? 'Nova receita' : 'Nova despesa'}</button>
         </>} />
@@ -96,6 +100,7 @@ export const FinanceView: React.FC<{ tipo: EntryType }> = ({ tipo }) => {
                 <td className={tdCls}><Badge color={SIT_COLOR[sit]}>{ENTRY_SITUATION_LABEL[sit]}</Badge></td>
                 <td className={`${tdCls} text-right whitespace-nowrap`}>
                   {!e.pagoEm && !e.cancelado && <button type="button" className={`${btnIcon} text-emerald-600`} title={rec ? 'Receber' : 'Pagar'} onClick={() => setSettling(e)}><CheckCircle2 className="w-4 h-4" /></button>}
+                  {rec && !e.pagoEm && !e.cancelado && <button type="button" className={btnIcon} title="Cobrar (PIX e WhatsApp)" onClick={() => setCharging(e)}><QrCode className="w-4 h-4" /></button>}
                   {rec && !e.cancelado && (() => {
                     const notas = nfseOfEntry(e.id);
                     const ok = notas.find(n => n.status === 'autorizada');
@@ -118,6 +123,7 @@ export const FinanceView: React.FC<{ tipo: EntryType }> = ({ tipo }) => {
       {recorrentes && <RecurringDialog tipo={tipo} onClose={() => setRecorrentes(false)} />}
       {settling && <SettleDialog entry={settling} onClose={() => setSettling(null)} />}
       {nfse && <NfseEmitDialog initial={nfse} onClose={() => setNfse(null)} />}
+      {charging && <ChargeDialog entry={charging} onClose={() => setCharging(null)} />}
     </div>
   );
 };

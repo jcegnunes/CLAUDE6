@@ -4,6 +4,7 @@ import { DielectricStorageService } from '../services/syncEngine';
 import { AuthService } from '../services/authService';
 import { lookupCnpj, formatCnpj, isValidCnpj } from '../services/cnpjService';
 import { lookupCep } from '../services/addressService';
+import { enabledModulesForAccount } from '../modules/workspaces';
 
 interface CompanySetupViewProps {
   user: User;
@@ -50,7 +51,7 @@ export function createCompanyForUser(user: User, data: NewCompanyData): User {
     technicalResponsible: saved.technicalResponsible || { name: '', title: '', creaNumber: '', rnp: '' },
     // conta com módulos definidos: a empresa começa só com eles (o master muda em Gestão de Acessos)
     ...(Array.isArray(user.allowedModules) && user.allowedModules.length
-      ? { enabledModules: Object.fromEntries(['ensaios', 'treinamentos', 'spda'].map(m => [m, user.allowedModules!.includes(m)])) }
+      ? { enabledModules: enabledModulesForAccount(user.allowedModules) }
       : {})
   });
   // 2. Vincula o usuário à empresa (também enviado ao banco)

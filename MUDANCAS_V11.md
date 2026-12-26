@@ -242,3 +242,60 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
   - A turma guarda a razão social como nome do cliente. As turmas antigas passam a ela quando forem salvas de novo.
   - A empresa de cada aluno também é escolhida na lista do cadastro, com "Outra empresa" para digitar.
   - Alunos incluídos por planilha ou lista colada ficam com o nome do cadastro quando a empresa é reconhecida.
+
+## Gestão — bloqueio de acesso igual aos demais módulos
+
+- Conta nova com módulos definidos: a empresa passa a nascer com a **Gestão desligada** quando ela não foi pedida
+  (antes a Gestão ficava de fora da lista e, sem a chave, contava como ligada — o administrador da conta nova a via).
+  Vale no app (`CompanySetupView`, via `enabledModulesForAccount` em `src/modules/workspaces.ts`) e no banco.
+- "Criar conta": a Gestão aparece entre os módulos de interesse (o master aprova como os demais).
+- Banco (executar no SQL Editor do Supabase): `supabase/modules/cadastro.sql` (aceita `gestao` no pedido e na
+  aprovação) e `supabase/modules/acessos.sql` (gatilho `jvm_guard_company_modules`). `recriar_banco.sql` regerado.
+- As empresas já cadastradas não mudam: as de clientes já estavam com a Gestão desligada em Gestão de Acessos.
+- Testes: `src/modules/__tests__/workspaces.test.ts`.
+
+## Gestão — partes de ERP (2026-12-23)
+
+- **Sincronização sem perder edição**: cada alteração entra na fila com a versão-base; no envio, se outro aparelho mudou o registro, as edições são mescladas campo a campo (`merge.ts`). Campo mudado nos dois lados fica com a edição local e vai para o histórico como "conflito". Contadores de numeração ficam com o maior valor.
+- **Numeração**: o próximo número considera os já existentes (inclusive vindos de outros aparelhos). Repetidos são renumerados na abertura (orçamento já enviado só é avisado).
+- **Histórico de alterações** (coleção `audit`): quem criou/alterou/excluiu, campo a campo. Tela em Configuração → Histórico da Gestão (admin).
+- **Acesso por área** (Parâmetros da Gestão): comercial, financeiro, operacional, cadastros por usuário administrativo. Controle de menu/tela; o banco continua liberado para admin/administrativo.
+- **Obras (custos)**: previsto x realizado por natureza (mão de obra, material, equipamento, deslocamento, terceiros).
+- **Compras e Materiais/estoque**: pedido ao fornecedor; ao receber, entra no estoque (custo médio, frete rateado) ou vai direto para a obra; gera contas a pagar. Saída de estoque para obra entra no custo dela.
+- **Contratos de manutenção**: conta recorrente a receber, reajuste (índice informado), visitas preventivas na agenda (3 meses à frente), alertas de vencimento/reajuste.
+- **Comissões**: vendedor e % no orçamento; calculadas sobre o recebido; fechamento gera conta a pagar.
+- **Cobrança PIX**: QR Code estático com valor + copia e cola + mensagem para WhatsApp em Contas a receber.
+- **Simples Nacional**: alíquota efetiva estimada (anexo III/IV/V com fator R) pela receita recebida em 12 meses, na tela DRE.
+- Plataforma: item de menu de módulo aceita `visible()` (Sidebar e App).
+- Sem mudança no SQL: tudo usa a tabela `gestao_records`.
+
+## Gestão — RH e Frota (2026-12-23)
+
+- **Pessoas (RH)** (área de acesso própria "rh"): Funcionários (CLT, pró-labore, estágio, PJ), periculosidade, VT/VR/plano, documentos com validade (ASO, CNH...) e controle de férias por período aquisitivo (vencendo/vencido).
+- **Folha mensal** (gerencial): dias, horas extras 50/100%, faltas, proventos/descontos, INSS progressivo, IRRF (com a redução da Lei 15.270/2025), VT 6%, FGTS, patronal (0 no Simples III/V), provisões de férias + 1/3 e 13º, benefícios e custo total. INSS/IRRF podem ser substituídos pelos da contabilidade. Rateio % por obra → custo de mão de obra da obra. Fechar lança em Contas a pagar: líquido por funcionário (dia do salário), FGTS e INSS+IRRF (dia 20); reabrir remove os não pagos. Tabelas editáveis em Parâmetros (padrão: INSS 2025; atualizar quando sair a nova).
+- **Frota**: veículos, abastecimentos (consumo km/l), manutenções e despesas (próxima revisão por km/data), vencimentos de licenciamento/seguro/IPVA, custo por km (12 meses ou referência da ficha de precificação). Abastecimento/despesa geram conta a pagar (opcionalmente já paga). Diário de bordo: km × custo/km vai para o deslocamento da obra.
+- Sem integração com Treinamentos; sem mudança no SQL.
+
+## Gestão — Compras: importar a nota do fornecedor (2026-12-23)
+
+- Botão **Importar nota** (e **Foto da nota** no celular) em Compras. Aceita:
+  - **XML da NF-e**: leitura exata no aparelho (emitente, itens, frete, IPI/ST/outras, descontos, duplicatas).
+  - **PDF do DANFE** com texto: leitura no aparelho pelo layout padrão (cabeçalho pela chave de acesso, quadro de totais, itens, duplicatas). Se não fechar o total ou for digitalizado, tenta a IA.
+  - **Foto** (ou PDF digitalizado): função `ler-nota-fiscal` (Claude, segredo `ANTHROPIC_API_KEY`, o mesmo da "analisar-norma"). Sem a função, OCR no aparelho (parcial, com aviso).
+- Tela de conferência (simplificada em 2026-12-24 a pedido): só fornecedor, CNPJ, número/série, emissão, **valor total**, descrição e chave; a compra é criada com um único item avulso pelo valor total (sem itens da nota), com as parcelas das duplicatas. Avisa nota já lançada e chave com DV inválido.
+- **Publicar a função:** `npx supabase functions deploy ler-nota-fiscal` (envia a imagem à API da Anthropic; XML e PDF com texto não saem do aparelho).
+- **Contas a pagar** também tem **Importar nota** / **Foto da nota** (2026-12-26): mesma leitura (só cabeçalho, valor total e duplicatas). Lança direto uma conta por duplicata (datas e valores da nota) quando elas fecham o total; senão uma conta pelo total no vencimento informado. Escolhe categoria, conta e obra (opcional); Documento = "NF número-série" e a chave vai nas observações. Avisa se a nota já está em Contas a pagar ou em Compras.
+
+## Gestão — feriados no calendário de Tarefas (2026-12-26)
+
+- O calendário de **Tarefas e follow-ups** mostra os feriados nacionais (inclusive Paixão de Cristo e Consciência Negra, desde 2024) e do DF (21/04 Fundação de Brasília, 30/11 Dia do Evangélico) com o dia em vermelho claro e o nome no dia; Carnaval, Quarta-feira de Cinzas e Corpus Christi aparecem como ponto facultativo (sem cor). Datas móveis calculadas pela Páscoa (`holidays.ts`), sem cadastro.
+
+## Gestão — orçamento da ficha de precificação só com serviço (2026-12-26)
+
+- A ficha de precificação gera o orçamento com **uma linha de serviço pelo valor total da proposta**, mesmo com materiais na ficha (o custo da linha inclui os materiais, para a margem). O bloco **Materiais** só aparece no orçamento/PDF quando materiais forem incluídos no próprio orçamento (botão "Material"); esses itens são mantidos quando a ficha é salva de novo. A verba antiga "Materiais" (versões anteriores) é removida na próxima sincronização da ficha.
+
+## Gestão — condições de pagamento no cadastro do cliente (2026-12-26)
+
+- **Clientes** (no módulo Gestão, ou cliente marcado como Gestão): bloco "Condições de pagamento do cliente" com a forma padrão (à vista, 30/60/90 dias, outro prazo, parcelado) e o texto combinado. Também no cadastro rápido de cliente da Gestão. Gravado no próprio cliente (vai no payload: sem mudança no Supabase).
+- **Orçamento**: ao escolher o cliente (ou abrir orçamento novo já com cliente), forma e texto vêm do cadastro; só substitui o que estiver vazio, no texto padrão dos Parâmetros ou vindo do cliente anterior. **Ficha de precificação**: "Cond. PG" recebe a forma + o texto do cliente; o orçamento gerado pela ficha leva a forma de pagamento do cliente.
+- O formulário de Clientes agora mantém as observações já gravadas do cliente ao salvar.

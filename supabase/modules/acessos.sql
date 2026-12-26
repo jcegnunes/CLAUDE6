@@ -328,7 +328,8 @@ BEGIN
     NEW.lab_info := v_info || jsonb_build_object('enabledModules', jsonb_build_object(
       'ensaios', 'ensaios' = ANY (v_allowed),
       'treinamentos', 'treinamentos' = ANY (v_allowed),
-      'spda', 'spda' = ANY (v_allowed)));
+      'spda', 'spda' = ANY (v_allowed),
+      'gestao', 'gestao' = ANY (v_allowed)));
   END IF;
   RETURN NEW;
 END;

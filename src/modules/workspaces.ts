@@ -47,6 +47,19 @@ export function getAssignableModules(info: Pick<CompanyLabInfo, 'enabledModules'
   ];
 }
 
+/** Todos os módulos que se liberam por empresa/usuário (Ensaios, Treinamentos, SPDA, Gestão…). */
+export function licensableModuleIds(): string[] {
+  return [ENSAIOS_WORKSPACE.id, ...PLATFORM_MODULES.filter(m => !m.masterOnly).map(m => m.id)];
+}
+
+/**
+ * Empresa criada por uma conta com módulos definidos: liga só os liberados e
+ * DESLIGA explicitamente os demais (módulo sem chave conta como ligado).
+ */
+export function enabledModulesForAccount(allowed: string[]): Record<string, boolean> {
+  return Object.fromEntries(licensableModuleIds().map(id => [id, allowed.includes(id)]));
+}
+
 export function getAvailableWorkspaces(
   info: Pick<CompanyLabInfo, 'enabledModules'> | null | undefined,
   user: Pick<User, 'role' | 'isMasterAdmin' | 'allowedModules'>

@@ -5,12 +5,15 @@ import { active, clientName } from '../repository';
 import { taskWorkers } from '../crm';
 import { MONTH_NAMES, monthMatrix, onDutyAll, taskColor, tasksOnDay, WEEKDAY_NAMES } from '../escala';
 import { addDays, todayIso } from '../rules';
+import { holidaysOn } from '../holidays';
 import { btnPrimary, Modal } from './ui';
 import type { CrmTask } from '../types';
 
 const NAVY = '#1f3864';
 const WEEKEND = '#ffffcc';
 const PLANTAO = '#ff0000';
+/** feriado (nacional ou do DF) */
+const FERIADO = '#fde2e2';
 /** compromissos mostrados por dia; o resto fica em "+N mais" */
 const MAX_DIA = 4;
 
@@ -55,13 +58,20 @@ export const TaskCalendar: React.FC<{
               const fimDeSemana = i === 0 || i === 6;
               const plantoes = fora ? [] : onDutyAll(d, escalas);
               const items = fora ? [] : tasksOnDay(d, tasks);
+              const feriados = fora ? [] : holidaysOn(d);
+              const feriado = feriados.some(h => h.tipo !== 'facultativo');
               return (
                 <div key={d} role="button" tabIndex={fora ? -1 : 0} onClick={() => { if (!fora) onNew(d); }}
                   onKeyDown={e => { if (!fora && e.key === 'Enter') onNew(d); }}
-                  title={fora ? undefined : 'Clique para agendar neste dia'}
+                  title={fora ? undefined : [...feriados.map(h => `${h.nome}${h.tipo === 'facultativo' ? ' (ponto facultativo)' : h.tipo === 'distrital' ? ' (feriado no DF)' : ' (feriado nacional)'}`), 'Clique para agendar neste dia'].join('\n')}
                   className={`min-h-[172px] flex flex-col border-r border-b border-slate-400 ${fora ? '' : 'cursor-pointer hover:brightness-95'} ${d === hoje ? 'outline outline-2 -outline-offset-2 outline-blue-500' : ''}`}
-                  style={{ background: fimDeSemana ? WEEKEND : '#ffffff' }}>
-                  <span className={`px-1.5 pt-0.5 text-sm font-bold ${fora ? 'text-slate-300' : ''}`} style={fora ? undefined : { color: NAVY }}>{Number(d.slice(8))}</span>
+                  style={{ background: feriado ? FERIADO : fimDeSemana ? WEEKEND : '#ffffff' }}>
+                  <span className={`px-1.5 pt-0.5 text-sm font-bold ${fora ? 'text-slate-300' : ''}`} style={fora ? undefined : { color: feriado ? '#b91c1c' : NAVY }}>{Number(d.slice(8))}</span>
+                  {feriados.map(h => (
+                    <span key={h.nome} className={`px-1.5 -mt-0.5 mb-0.5 text-[10px] leading-tight font-semibold truncate ${h.tipo === 'facultativo' ? 'text-slate-500 italic' : 'text-red-700'}`}>
+                      {h.nome}{h.tipo === 'facultativo' ? ' · facultativo' : ''}
+                    </span>
+                  ))}
                   <div className="flex-1 flex flex-col gap-px" style={plantoes.length ? { background: PLANTAO } : undefined}>
                     {items.slice(0, MAX_DIA).map(t => {
                       const c = taskColor(t);
@@ -101,6 +111,10 @@ export const TaskCalendar: React.FC<{
             })}
           </div>
         ))}
+      </div>
+      <div className="flex flex-wrap gap-4 px-3 py-1.5 text-[11px] text-slate-600 border-t border-slate-300 bg-white">
+        <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm border border-red-300" style={{ background: FERIADO }} /> Feriado nacional ou do DF</span>
+        <span className="italic text-slate-500">Ponto facultativo: Carnaval, Cinzas e Corpus Christi</span>
       </div>
       {dia && (
         <Modal title={`Compromissos de ${dia.split('-').reverse().join('/')}`} onClose={() => setDia(null)}

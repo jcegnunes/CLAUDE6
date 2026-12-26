@@ -5,15 +5,15 @@ import { bankDetailsLines, paymentTermText } from '../rules';
 import type { PaymentTerm, Quote } from '../types';
 import { Field, inputCls, NumberInput } from './ui';
 
-type Opcao = '' | 'avista' | 'p30' | 'p60' | 'p90' | 'prazo' | 'parcelado';
+export type Opcao = '' | 'avista' | 'p30' | 'p60' | 'p90' | 'prazo' | 'parcelado';
 
-const opcaoDe = (t?: PaymentTerm): Opcao => {
+export const opcaoDe = (t?: PaymentTerm): Opcao => {
   if (!t) return '';
   if (t.tipo === 'prazo') return t.dias === 30 ? 'p30' : t.dias === 60 ? 'p60' : t.dias === 90 ? 'p90' : 'prazo';
   return t.tipo;
 };
 
-const termoDe = (o: Opcao, prev?: PaymentTerm): PaymentTerm | undefined => {
+export const termoDe = (o: Opcao, prev?: PaymentTerm): PaymentTerm | undefined => {
   switch (o) {
     case '': return undefined;
     case 'avista': return { tipo: 'avista' };

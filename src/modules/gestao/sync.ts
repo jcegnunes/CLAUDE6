@@ -2,7 +2,11 @@
  * Sincronização do módulo Gestão com o Supabase (tabela gestao_records: um
  * registro por linha, com a coleção e o registro completo em payload).
  *
- * - Envio: fila local (cada gravação do store.ts entra na fila); o último a gravar vale.
+ * - Envio: fila local (cada gravação do store.ts entra na fila, com a versão-base,
+ *   isto é, como o registro estava antes da edição). Se outro aparelho mudou o
+ *   registro no servidor depois dessa base, as duas edições são mescladas campo a
+ *   campo (merge.ts); campo mudado dos dois lados fica com a edição deste aparelho
+ *   e o conflito vai para o histórico de alterações.
  * - Recebimento: incremental pelo updated_at do servidor; não sobrescreve
  *   registros com edição pendente neste aparelho.
  * - Primeira vez neste aparelho/empresa: envia tudo o que já existe aqui
@@ -13,13 +17,16 @@ import { SupabaseService } from '../../services/supabaseService';
 import { getDeviceId } from '../../services/syncEngine';
 import { isManaged, storeGet, storeSet } from '../../services/localStore';
 import { GESTAO_KEYS } from './storageKeys';
-import { allRefsOfCompany, applyRemote, currentCompany, getRecord, setLocalChangeHandler, type ChangeRef, type RemoteRow } from './store';
+import { allRefsOfCompany, applyRemote, auditConflict, currentCompany, getRecord, replaceLocal, setLocalChangeHandler, type ChangeRef, type RemoteRow } from './store';
+import { merge3, mergeCounters } from './merge';
+import type { CollectionName } from './types';
 
 const TABLE = 'gestao_records';
 const PAGE = 500;
 const CHUNK = 200;
 
-interface QueueItem { collection: string; id: string; companyId: string; queuedAt: string; attempts: number; lastError?: string }
+/** base: registro antes da 1ª edição pendente (null = novo; ausente = desconhecida, vale o último a gravar) */
+interface QueueItem { collection: string; id: string; companyId: string; queuedAt: string; attempts: number; lastError?: string; base?: Record<string, unknown> | null }
 
 export interface GestaoSyncStatus { running: boolean; pending: number; lastSyncAt?: string; lastError?: string }
 
@@ -38,7 +45,13 @@ export function enqueue(refs: ChangeRef[]): void {
   if (!refs.length) return;
   const now = new Date().toISOString();
   const byKey = new Map(readQueue().map(i => [keyOf(i.collection, i.id), i]));
-  refs.forEach(r => byKey.set(keyOf(r.collection, r.id), { collection: r.collection, id: r.id, companyId: r.companyId, queuedAt: now, attempts: 0 }));
+  refs.forEach(r => {
+    const k = keyOf(r.collection, r.id);
+    const prev = byKey.get(k);
+    // a base é a do começo das edições pendentes (a 1ª), não a da última gravação
+    const base = prev ? prev.base : r.base;
+    byKey.set(k, { collection: r.collection, id: r.id, companyId: r.companyId, queuedAt: now, attempts: 0, ...(base !== undefined ? { base } : {}) });
+  });
   writeQueue([...byKey.values()]);
   setStatus({ pending: pendingCount() });
 }
@@ -93,6 +106,42 @@ function toRow(item: QueueItem): Record<string, unknown> | null {
   };
 }
 
+/**
+ * Edições simultâneas: para os itens com base conhecida, confere a versão do
+ * servidor; se outro aparelho gravou depois da base, mescla e grava aqui antes de enviar.
+ * Devolve quantos registros foram mesclados.
+ */
+async function resolveConflicts(chunk: QueueItem[]): Promise<number> {
+  const withBase = chunk.filter(c => c.base && typeof c.base === 'object');
+  if (!withBase.length) return 0;
+  const { data, error } = await SupabaseService.getClient().from(TABLE)
+    .select('id, collection, payload')
+    .in('id', withBase.map(c => c.id));
+  if (error) throw new Error(error.message);
+  const remote = new Map(((data || []) as Array<{ id: string; collection: string; payload: Record<string, unknown> | null }>)
+    .map(r => [keyOf(r.collection, r.id), r.payload || {}]));
+  let merged = 0;
+  for (const item of withBase) {
+    const server = remote.get(keyOf(item.collection, item.id));
+    const base = item.base as Record<string, unknown>;
+    if (!server || !server.updatedAt || server.updatedAt === base.updatedAt) continue;
+    const local = getRecord(item.collection as CollectionName | 'settings', item.id) as unknown as Record<string, unknown> | undefined;
+    if (!local) continue;
+    const res = merge3(base, local, server);
+    const out: Record<string, unknown> = { ...res.merged, updatedAt: new Date().toISOString() };
+    let conflicts = res.conflicts;
+    if (item.collection === 'settings') {
+      // numeração: nunca volta para um número que o outro aparelho já usou
+      out.counters = mergeCounters(server.counters as Record<string, number>, local.counters as Record<string, number>);
+      conflicts = conflicts.filter(c => !c.startsWith('counters'));
+    }
+    replaceLocal(item.collection as CollectionName | 'settings', out);
+    if (conflicts.length && item.collection !== 'settings') auditConflict(item.collection, out, conflicts);
+    merged++;
+  }
+  return merged;
+}
+
 async function push(): Promise<string | undefined> {
   const client = SupabaseService.getClient();
   const company = currentCompany();
@@ -100,6 +149,12 @@ async function push(): Promise<string | undefined> {
   let lastError: string | undefined;
   for (let i = 0; i < items.length; i += CHUNK) {
     const chunk = items.slice(i, i + CHUNK);
+    try { await resolveConflicts(chunk); } catch (e) {
+      // sem conferir o servidor não envia (evita apagar a edição de outro aparelho)
+      lastError = String((e as Error)?.message || e);
+      if (missingTable(lastError)) throw new Error(lastError);
+      continue;
+    }
     const rows = chunk.map(toRow).filter((r): r is Record<string, unknown> => !!r);
     if (rows.length) {
       const { error } = await client.from(TABLE).upsert(rows, { onConflict: 'id' });
@@ -113,7 +168,11 @@ async function push(): Promise<string | undefined> {
     }
     // só tira da fila o que não foi editado de novo durante o envio
     const sent = new Map(chunk.map(c => [keyOf(c.collection, c.id), c.queuedAt]));
-    writeQueue(readQueue().filter(q => sent.get(keyOf(q.collection, q.id)) !== q.queuedAt));
+    const sentPayload = new Map(rows.map(r => [keyOf(String(r.collection), String(r.id)), r.payload as Record<string, unknown>]));
+    writeQueue(readQueue()
+      .filter(q => sent.get(keyOf(q.collection, q.id)) !== q.queuedAt)
+      // editado de novo durante o envio: a nova base é o que acabou de ir para o servidor
+      .map(q => { const p = sentPayload.get(keyOf(q.collection, q.id)); return p ? { ...q, base: JSON.parse(JSON.stringify(p)) } : q; }));
   }
   return lastError;
 }

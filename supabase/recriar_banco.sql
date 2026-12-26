@@ -2275,7 +2275,8 @@ BEGIN
     NEW.lab_info := v_info || jsonb_build_object('enabledModules', jsonb_build_object(
       'ensaios', 'ensaios' = ANY (v_allowed),
       'treinamentos', 'treinamentos' = ANY (v_allowed),
-      'spda', 'spda' = ANY (v_allowed)));
+      'spda', 'spda' = ANY (v_allowed),
+      'gestao', 'gestao' = ANY (v_allowed)));
   END IF;
   RETURN NEW;
 END;
@@ -2511,7 +2512,7 @@ BEGIN
   END IF;
   SELECT array_agg(DISTINCT m ORDER BY m) INTO v_modules
     FROM unnest(COALESCE(p_modules, ARRAY[]::TEXT[])) AS m
-   WHERE m IN ('ensaios', 'treinamentos', 'spda');
+   WHERE m IN ('ensaios', 'treinamentos', 'spda', 'gestao');
   IF v_modules IS NULL OR cardinality(v_modules) = 0 THEN
     RAISE EXCEPTION 'Escolha pelo menos um módulo de interesse.' USING ERRCODE = '22023';
   END IF;
@@ -2644,7 +2645,7 @@ BEGIN
             'email', lower(r.email), 'phone', r.phone,
             'personType', CASE WHEN v_pf THEN 'pf' ELSE 'pj' END,
             'enabledModules', CASE WHEN v_mods IS NULL THEN NULL ELSE jsonb_build_object(
-              'ensaios', 'ensaios' = ANY (v_mods), 'treinamentos', 'treinamentos' = ANY (v_mods), 'spda', 'spda' = ANY (v_mods)) END)));
+              'ensaios', 'ensaios' = ANY (v_mods), 'treinamentos', 'treinamentos' = ANY (v_mods), 'spda', 'spda' = ANY (v_mods), 'gestao', 'gestao' = ANY (v_mods)) END)));
 
   -- libera a criação da conta de login nesta transação (ver jvm_sync_auth_user)
   PERFORM set_config('jvm.trusted_auth_sync', 'on', true);

@@ -6,6 +6,7 @@ import { buildDre, DRE_GROUP_LABEL, money, monthLabel, pct, round2, todayIso, ty
 import type { DreGroup } from '../types';
 import { btnIcon, btnSecondary, cardCls, PageHeader, StatCard, useGestaoData } from './ui';
 import { go } from '../nav';
+import { SimplesCard } from './SimplesCard';
 
 type Regime = 'caixa' | 'competencia';
 
@@ -100,6 +101,7 @@ export const DreView: React.FC = () => {
           </div>
           <button type="button" className={btnSecondary} onClick={exportCsv}><Download className="w-4 h-4" /> Exportar (Excel)</button>
         </>} />
+      <SimplesCard />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <StatCard label={`Receita ${ano}`} value={money(receita)} tone="blue" />

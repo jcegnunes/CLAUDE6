@@ -83,15 +83,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
     .filter(m => isModuleEnabled(companyInfo, m.id) && canSeeModule(m, sessionUser))
     .flatMap((m): NavGroup[] => {
       const asNav = (it: { id: string; label: string; icon: React.ElementType; roles: UserRole[]; parent?: string }) => ({ id: it.id, label: it.label, icon: it.icon, roles: it.roles, sub: !!it.parent });
+      const menuItems = (m.menuItems || []).filter(it => { try { return !it.visible || it.visible(); } catch { return true; } });
       if (!m.menuItems?.length) return [{ id: `mod-${m.id}`, label: m.label, icon: m.icon, items: [{ id: m.id, label: m.label, icon: m.icon, roles: m.roles }] }];
-      const top = workspace?.id === m.id ? m.menuItems.filter(it => it.top) : [];
+      const top = workspace?.id === m.id ? menuItems.filter(it => it.top) : [];
       return [
         { id: `mod-${m.id}-inicio`, items: top.map(asNav) },
-        { id: `mod-${m.id}`, label: m.label, icon: m.icon, items: m.menuItems.filter(it => !top.includes(it) && !it.section).map(asNav) },
+        { id: `mod-${m.id}`, label: m.label, icon: m.icon, items: menuItems.filter(it => !top.includes(it) && !it.section).map(asNav) },
         // submenus do módulo (ex.: Gestão → Financeiro)
         ...(m.menuSections || []).map(sec => ({
           id: `mod-${m.id}-${sec.id}`, label: sec.label, icon: sec.icon,
-          items: (m.menuItems || []).filter(it => !top.includes(it) && it.section === sec.id).map(asNav)
+          items: menuItems.filter(it => !top.includes(it) && it.section === sec.id).map(asNav)
         }))
       ];
     });

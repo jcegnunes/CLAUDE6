@@ -9,7 +9,8 @@ import {
   active, clientName, duplicateSheet, getCollection, getSettings, host, newSheetDraft, quoteFromSheet, realizedFromSale, removeRecord, saveSheet, saveSettings
   , quoteLaborTotal
 } from '../repository';
-import { calcSheet, dateBr, docTotals, money, sheetProfit, type SheetCalc, type SheetProfitScenario, pct, realizedTotal, round2, SHEET_STATUS_LABEL } from '../rules';
+import { clientConditionText, sheetConditionFromClient } from '../clientPayment';
+import { paymentTermText, calcSheet, dateBr, docTotals, money, sheetProfit, type SheetCalc, type SheetProfitScenario, pct, realizedTotal, round2, SHEET_STATUS_LABEL } from '../rules';
 import { go } from '../nav';
 import type { PricingSheet, PricingSheetStatus, Quote, SheetPercents, SheetRealized, SheetRefValues } from '../types';
 import { ClientSelect } from './pickers';
@@ -182,7 +183,10 @@ export const SheetEditor: React.FC<{ initial: Partial<PricingSheet>; onClose: ()
         </label>
         <div className="md:col-span-4"><Lbl>Cliente / Empresa</Lbl><ClientSelect value={s.clientId || ''} onChange={id => {
           const cl = host.findClient(id);
-          set({ clientId: id, responsavel: s.responsavel || cl?.responsavel || '', email: s.email || cl?.email || '' });
+          const prev = s.clientId ? host.findClient(s.clientId) : undefined;
+          const txt = (c?: typeof cl) => clientConditionText(c, c?.pagamento ? paymentTermText(c.pagamento, 0) : undefined);
+          const cond = sheetConditionFromClient(s.condPagamento, txt(cl), txt(prev), getSettings().quoteCondicoes);
+          set({ clientId: id, responsavel: s.responsavel || cl?.responsavel || '', email: s.email || cl?.email || '', ...(cond ? { condPagamento: cond } : {}) });
         }} /></div>
         <label className="md:col-span-2"><Lbl>Cond. PG</Lbl><input className={inputCls} value={s.condPagamento} onChange={e => set({ condPagamento: e.target.value })} /></label>
         <label className="md:col-span-3"><Lbl>Responsável</Lbl><input className={inputCls} value={s.responsavel} placeholder={client?.responsavel} onChange={e => set({ responsavel: e.target.value })} /></label>

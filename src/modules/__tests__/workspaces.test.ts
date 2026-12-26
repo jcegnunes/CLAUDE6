@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canUseModule, getAssignableModules, getAvailableWorkspaces } from '../workspaces';
+import { canUseModule, enabledModulesForAccount, getAssignableModules, getAvailableWorkspaces, licensableModuleIds } from '../workspaces';
 
 const ids = (list: Array<{ id: string }>) => list.map(w => w.id);
 
@@ -35,7 +35,7 @@ describe('Módulos liberados por usuário', () => {
 
   it('Gestão: Clientes logo abaixo do Painel, sem Ordens de Serviço', () => {
     const w = getAvailableWorkspaces({}, { role: 'administrativo', allowedModules: null }).find(x => x.id === 'gestao')!;
-    expect(w.groups).toEqual(['mod-gestao-inicio', 'clientes', 'mod-gestao', 'mod-gestao-comercial', 'mod-gestao-financeiro', 'sistema']);
+    expect(w.groups).toEqual(['mod-gestao-inicio', 'clientes', 'mod-gestao', 'mod-gestao-comercial', 'mod-gestao-operacional', 'mod-gestao-rh', 'mod-gestao-financeiro', 'sistema']);
     expect(w.hiddenItems).toContain('service_orders');
     expect(w.home).toBe('gestao');
   });
@@ -67,5 +67,23 @@ describe('Tela inicial de cada módulo', () => {
     expect(ws.find(w => w.id === 'spda')?.home).toBe('spda_dashboard');
     expect(ws.find(w => w.id === 'treinamentos')?.home).toBe('treinamentos');
     expect(ws.find(w => w.id === 'ensaios')?.home).toBe('dashboard');
+  });
+});
+
+describe('Empresa criada por conta com módulos definidos', () => {
+  it('Gestão entra na lista de módulos liberáveis (o de Acessos, só do master, não)', () => {
+    expect(licensableModuleIds()).toEqual(expect.arrayContaining(['ensaios', 'treinamentos', 'spda', 'gestao']));
+    expect(licensableModuleIds()).not.toContain('acessos');
+  });
+
+  it('desliga a Gestão quando a conta não a pediu, mesmo para o administrador da empresa', () => {
+    const info = { enabledModules: enabledModulesForAccount(['treinamentos']) };
+    expect(info.enabledModules.gestao).toBe(false);
+    expect(ids(getAvailableWorkspaces(info, { role: 'admin', allowedModules: ['treinamentos'] }))).toEqual(['treinamentos']);
+  });
+
+  it('liga a Gestão quando a conta a pediu', () => {
+    const info = { enabledModules: enabledModulesForAccount(['gestao']) };
+    expect(ids(getAvailableWorkspaces(info, { role: 'admin', allowedModules: ['gestao'] }))).toEqual(['gestao']);
   });
 });

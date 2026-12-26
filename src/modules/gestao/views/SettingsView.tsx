@@ -7,6 +7,8 @@ import { pct, totalPct } from '../rules';
 import type { GestaoSettings, SheetPercents, SheetRefValues } from '../types';
 import { NfseSettingsCard } from './NfseSettingsCard';
 import { ProposalSettingsCard } from './ProposalSettingsCard';
+import { ErpSettingsCard } from './ErpSettingsCard';
+import { RhSettingsCard } from './RhSettingsCard';
 
 const SHEET_REF_LABELS: Array<[keyof SheetRefValues, string]> = [
   ['diariaAjudante', 'Diária ajudante'], ['diariaEngenharia', 'Diária engenharia'], ['refeicao', 'Refeição'], ['passagem', 'Passagem ida e volta'],
@@ -113,6 +115,8 @@ export const SettingsView: React.FC = () => {
       </div>
 
       <NfseSettingsCard s={s} setS={setS} />
+      <ErpSettingsCard s={s} setS={setS} />
+      <RhSettingsCard s={s} setS={setS} />
 
       <div className={`${cardCls} p-4`}>
         <h3 className="font-bold text-sm mb-1">Dados e backup</h3>

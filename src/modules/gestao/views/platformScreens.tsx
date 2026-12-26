@@ -4,10 +4,21 @@
  * sincronização com o Supabase enquanto está aberta.
  */
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, CloudOff, RefreshCw } from 'lucide-react';
-import { ensureDefaults, host, runRecurring } from '../repository';
+import { AlertTriangle, CheckCircle2, CloudOff, Lock, RefreshCw } from 'lucide-react';
+import { ensureDefaults, fixDuplicateNumbers, host, runRecurring } from '../repository';
+import { runContracts } from '../erp';
+import { canSeeView } from '../access';
 import { getGestaoSyncStatus, startGestaoSync, subscribeGestaoSync, syncGestao, type GestaoSyncStatus } from '../sync';
-import { FeedbackHost } from './ui';
+import { FeedbackHost, notify } from './ui';
+import { AuditView } from './AuditView';
+import { ObrasView } from './ObrasView';
+import { StockView } from './StockView';
+import { PurchasesView } from './PurchasesView';
+import { ContractsView } from './ContractsView';
+import { CommissionsView } from './CommissionsView';
+import { EmployeesView } from './EmployeesView';
+import { PayrollMonthView } from './PayrollMonthView';
+import { FleetView } from './FleetView';
 import { DashboardView } from './DashboardView';
 import { QuotesView } from './QuotesView';
 import { PricingView } from './PricingView';
@@ -49,7 +60,15 @@ const SyncLine: React.FC = () => {
   );
 };
 
-const screen = (View: React.FC): React.FC => {
+const NoAccess: React.FC = () => (
+  <div className="p-8 text-center bg-white rounded-2xl border border-slate-200">
+    <Lock className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+    <p className="font-bold text-sm text-slate-700">Sem acesso a esta área da Gestão</p>
+    <p className="text-xs text-slate-500 mt-1">Peça ao administrador para liberar em Parâmetros da Gestão → Acesso por área.</p>
+  </div>
+);
+
+const screen = (View: React.FC, viewId?: string): React.FC => {
   const Screen: React.FC = () => {
     const [ready, setReady] = useState(false);
     useEffect(() => {
@@ -60,7 +79,14 @@ const screen = (View: React.FC): React.FC => {
       void syncGestao().finally(() => {
         try {
           const key = `${host.companyId()}@${new Date().toISOString().slice(0, 10)}`;
-          if (prepared !== key) { ensureDefaults(); runRecurring(); prepared = key; }
+          if (prepared !== key) {
+            ensureDefaults(); runRecurring(); runContracts();
+            // números repetidos (dois aparelhos sem conexão): renumera os que ainda são internos/rascunho
+            const dup = fixDuplicateNumbers();
+            if (dup.renumerados.length) notify(`Números repetidos entre aparelhos foram corrigidos: ${dup.renumerados.join(', ')}.`);
+            if (dup.pendentes.length) notify(`Atenção: número repetido em orçamento já enviado (${dup.pendentes.map(d => d.numero).join(', ')}). Confira e renumere um deles.`, 'error');
+            prepared = key;
+          }
         } catch (e) { console.error('[Gestão] preparação:', e); }
         if (alive) setReady(true);
       });
@@ -69,7 +95,7 @@ const screen = (View: React.FC): React.FC => {
     return (
       <div className="space-y-3">
         <SyncLine />
-        {ready ? <View /> : <div className="p-6 text-center text-xs text-slate-500">Carregando os dados da gestão…</div>}
+        {viewId && !canSeeView(viewId) ? <NoAccess /> : ready ? <View /> : <div className="p-6 text-center text-xs text-slate-500">Carregando os dados da gestão…</div>}
         <FeedbackHost />
       </div>
     );
@@ -81,16 +107,25 @@ const Receber: React.FC = () => <FinanceView tipo="receber" />;
 const Pagar: React.FC = () => <FinanceView tipo="pagar" />;
 
 export const GestaoDashboardScreen = screen(DashboardView);
-export const GestaoQuotesScreen = screen(QuotesView);
-export const GestaoFunnelScreen = screen(FunnelView);
-export const GestaoTasksScreen = screen(TasksView);
-export const GestaoClient360Screen = screen(ClientsCrmView);
-export const GestaoPricingScreen = screen(PricingView);
-export const GestaoReceberScreen = screen(Receber);
-export const GestaoPagarScreen = screen(Pagar);
-export const GestaoConciliacaoScreen = screen(ConciliacaoView);
-export const GestaoDreScreen = screen(DreView);
-export const GestaoNfseScreen = screen(NfseView);
-export const GestaoDailyScreen = screen(DailyView);
-export const GestaoRegistersScreen = screen(() => <RegistersView />);
+export const GestaoQuotesScreen = screen(QuotesView, 'gestao_orcamentos');
+export const GestaoFunnelScreen = screen(FunnelView, 'gestao_funil');
+export const GestaoTasksScreen = screen(TasksView, 'gestao_tarefas');
+export const GestaoClient360Screen = screen(ClientsCrmView, 'gestao_cliente360');
+export const GestaoPricingScreen = screen(PricingView, 'gestao_precificacao');
+export const GestaoContractsScreen = screen(ContractsView, 'gestao_contratos');
+export const GestaoReceberScreen = screen(Receber, 'gestao_receber');
+export const GestaoPagarScreen = screen(Pagar, 'gestao_pagar');
+export const GestaoConciliacaoScreen = screen(ConciliacaoView, 'gestao_conciliacao');
+export const GestaoDreScreen = screen(DreView, 'gestao_dre');
+export const GestaoNfseScreen = screen(NfseView, 'gestao_nfse');
+export const GestaoDailyScreen = screen(DailyView, 'gestao_diarias');
+export const GestaoCommissionsScreen = screen(CommissionsView, 'gestao_comissoes');
+export const GestaoObrasScreen = screen(ObrasView, 'gestao_obras');
+export const GestaoPurchasesScreen = screen(PurchasesView, 'gestao_compras');
+export const GestaoStockScreen = screen(StockView, 'gestao_estoque');
+export const GestaoFleetScreen = screen(FleetView, 'gestao_frota');
+export const GestaoEmployeesScreen = screen(EmployeesView, 'gestao_funcionarios');
+export const GestaoPayrollMonthScreen = screen(PayrollMonthView, 'gestao_folha');
+export const GestaoRegistersScreen = screen(() => <RegistersView />, 'gestao_cadastros');
+export const GestaoAuditScreen = screen(() => <AuditView />);
 export const GestaoSettingsScreen = screen(SettingsView);

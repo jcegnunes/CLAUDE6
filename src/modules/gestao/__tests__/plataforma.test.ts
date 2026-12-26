@@ -53,7 +53,19 @@ describe('armazenamento e sincronização do módulo', () => {
 
   it('cada gravação avisa a sincronização com coleção, id e empresa', () => {
     const w = upsertRecord('workers', { nome: 'João', funcao: 'Ajudante' } as never);
-    expect(refs).toEqual([{ collection: 'workers', id: w.id, companyId: 'emp' }]);
+    // registro novo vai com base null (sem versão anterior) + o registro de auditoria da criação
+    expect(refs.filter(r => r.collection === 'workers')).toEqual([{ collection: 'workers', id: w.id, companyId: 'emp', base: null }]);
+    expect(refs.filter(r => r.collection === 'audit')).toHaveLength(1);
+  });
+
+  it('edição leva a versão anterior como base e registra o que mudou', () => {
+    const w = upsertRecord('workers', { nome: 'João', funcao: 'Ajudante' } as never);
+    refs.length = 0;
+    upsertRecord('workers', { ...w, funcao: 'Eletricista' } as never);
+    const ref = refs.find(r => r.collection === 'workers');
+    expect((ref?.base as { funcao: string }).funcao).toBe('Ajudante');
+    const audit = (getCollection('audit') as Array<{ action: string; changes?: Array<{ campo: string; de: string; para: string }> }>).filter(a => a.action === 'alterou');
+    expect(audit[audit.length - 1].changes).toEqual([{ campo: 'funcao', de: 'Ajudante', para: 'Eletricista' }]);
   });
 
   it('dados recebidos do servidor entram, sem sobrescrever edição pendente', () => {
@@ -77,7 +89,7 @@ describe('armazenamento e sincronização do módulo', () => {
   it('primeiro envio: lista só os registros da empresa atual', () => {
     upsertRecord('workers', { id: 'a', nome: 'A' } as never);
     upsertRecord('workers', { id: 'b', nome: 'B', companyId: 'outra' } as never);
-    expect(allRefsOfCompany().map(r => r.id)).toEqual(['a']);
+    expect(allRefsOfCompany().filter(r => r.collection === 'workers').map(r => r.id)).toEqual(['a']);
   });
 });
 
