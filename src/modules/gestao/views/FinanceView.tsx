@@ -7,7 +7,7 @@ import { draftFor, nfseOfEntry, type EmissionDraft } from '../nfse/service';
 import { RecurringDialog } from './RecurringDialog';
 import { ImportNotaButtons } from './ImportNotaDialog';
 import {
-  accountName, active, categoryName, clientName, getCollection, host, reopenEntry, removeRecord, saleLabel, saveEntries, settleEntry,
+  accountName, active, categoryName, clientName, getCollection, host, reopenEntry, removeRecord, saleLabel, saveEntries, settleEntries, settleEntry,
   supplierName, workerName
 } from '../repository';
 import { dateBr, entrySituation, ENTRY_SITUATION_LABEL, money, PAYMENT_LABEL, round2, settledAmount, todayIso, addDays } from '../rules';
@@ -32,6 +32,8 @@ export const FinanceView: React.FC<{ tipo: EntryType }> = ({ tipo }) => {
   const [recorrentes, setRecorrentes] = useState(false);
   const [nfse, setNfse] = useState<EmissionDraft | null>(null);
   const [charging, setCharging] = useState<FinanceEntry | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [bulk, setBulk] = useState(false);
   const rec = tipo === 'receber';
   const today = todayIso();
   const in7 = addDays(today, 7);
@@ -47,6 +49,14 @@ export const FinanceView: React.FC<{ tipo: EntryType }> = ({ tipo }) => {
     if (month && !(filter === 'pagos' ? (e.pagoEm || '') : e.vencimento).startsWith(month)) return false;
     return matches(q, e.descricao, party(e), e.documento, categoryName(e.categoriaId));
   }).sort((a, b) => (filter === 'pagos' ? (b.pagoEm || '').localeCompare(a.pagoEm || '') : a.vencimento.localeCompare(b.vencimento)));
+
+  // seleção para baixa em lote: só as contas em aberto que estão na lista (filtro atual)
+  const abertas = list.filter(e => !e.pagoEm && !e.cancelado);
+  const selecionadas = abertas.filter(e => sel.has(e.id));
+  const sumSel = round2(selecionadas.reduce((s, e) => s + e.valor, 0));
+  const todasMarcadas = abertas.length > 0 && selecionadas.length === abertas.length;
+  const toggle = (id: string) => setSel(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleTodas = () => setSel(todasMarcadas ? new Set() : new Set(abertas.map(e => e.id)));
 
   const sumOpen = round2(list.filter(e => !e.pagoEm && !e.cancelado).reduce((s, e) => s + e.valor, 0));
   const sumPaid = round2(list.filter(e => e.pagoEm).reduce((s, e) => s + settledAmount(e), 0));
@@ -80,17 +90,27 @@ export const FinanceView: React.FC<{ tipo: EntryType }> = ({ tipo }) => {
         <SearchBox value={q} onChange={setQ} placeholder="Buscar descrição, cliente, fornecedor..." />
       </div>
 
+      {selecionadas.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-3 p-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-xs">
+          <span className="font-semibold text-emerald-900">{selecionadas.length} selecionada(s) · {money(sumSel)}</span>
+          <button type="button" className={btnSuccess} onClick={() => setBulk(true)}><CheckCircle2 className="w-4 h-4" /> {rec ? 'Receber selecionadas' : 'Baixar selecionadas'}</button>
+          <button type="button" className={btnSecondary} onClick={() => setSel(new Set())}>Limpar seleção</button>
+        </div>
+      )}
+
       {all.length === 0 ? (
         <EmptyState icon={Wallet} title={rec ? 'Nada a receber' : 'Nada a pagar'} text={rec ? 'As parcelas aparecem aqui ao gerar no orçamento aprovado, ou lance uma receita avulsa.' : 'Lance despesas aqui. Fechamentos de diárias entram automaticamente.'} />
       ) : (
         <Table head={<>
+          <th className={`${thCls} w-8`}><input type="checkbox" aria-label="Selecionar todas em aberto" title="Selecionar todas em aberto (filtro atual)" checked={todasMarcadas} disabled={abertas.length === 0} onChange={toggleTodas} /></th>
           <th className={thCls}>Vencimento</th><th className={thCls}>Descrição</th><th className={thCls}>{rec ? 'Cliente' : 'Favorecido'}</th><th className={thCls}>Categoria</th>
           <th className={`${thCls} text-right`}>Valor</th><th className={thCls}>Situação</th><th className={`${thCls} text-right`}>Ações</th>
         </>}>
           {list.map(e => {
             const sit = entrySituation(e, today);
             return (
-              <tr key={e.id} className="hover:bg-slate-50">
+              <tr key={e.id} className={sel.has(e.id) && !e.pagoEm ? 'bg-emerald-50/60' : 'hover:bg-slate-50'}>
+                <td className={tdCls}>{!e.pagoEm && !e.cancelado && <input type="checkbox" aria-label={`Selecionar ${e.descricao}`} checked={sel.has(e.id)} onChange={() => toggle(e.id)} />}</td>
                 <td className={`${tdCls} whitespace-nowrap`}>{dateBr(e.vencimento)}{e.pagoEm && <div className="text-[10px] text-emerald-700">baixa {dateBr(e.pagoEm)}</div>}</td>
                 <td className={tdCls}><div className="font-semibold text-slate-900">{e.descricao}{e.parcela && <span className="text-slate-400 font-normal"> ({e.parcela})</span>}{e.recurringId && <Repeat className="w-3 h-3 inline ml-1 text-slate-400" aria-label="recorrente" />}</div>
                   {e.saleId && <div className="text-[10px] text-slate-500">{saleLabel(e.saleId)}</div>}</td>
@@ -115,13 +135,14 @@ export const FinanceView: React.FC<{ tipo: EntryType }> = ({ tipo }) => {
               </tr>
             );
           })}
-          {list.length === 0 && <tr><td colSpan={7} className={`${tdCls} text-center text-slate-400 py-6`}>Nenhum lançamento neste filtro.</td></tr>}
+          {list.length === 0 && <tr><td colSpan={8} className={`${tdCls} text-center text-slate-400 py-6`}>Nenhum lançamento neste filtro.</td></tr>}
         </Table>
       )}
 
       {editing && <EntryEditor initial={editing} onClose={() => setEditing(null)} />}
       {recorrentes && <RecurringDialog tipo={tipo} onClose={() => setRecorrentes(false)} />}
       {settling && <SettleDialog entry={settling} onClose={() => setSettling(null)} />}
+      {bulk && <BulkSettleDialog entries={selecionadas} onClose={() => setBulk(false)} onDone={() => { setBulk(false); setSel(new Set()); }} />}
       {nfse && <NfseEmitDialog initial={nfse} onClose={() => setNfse(null)} />}
       {charging && <ChargeDialog entry={charging} onClose={() => setCharging(null)} />}
     </div>
@@ -183,6 +204,44 @@ const EntryEditor: React.FC<{ initial: Partial<FinanceEntry>; onClose: () => voi
         )}
         <Field label="Observações" className="sm:col-span-2"><textarea rows={2} className={inputCls} value={e.observacoes || ''} onChange={x => set({ observacoes: x.target.value })} /></Field>
       </div>
+    </Modal>
+  );
+};
+
+/** Baixa de várias contas de uma vez (mesma data, forma e conta; cada uma pelo seu valor). */
+const BulkSettleDialog: React.FC<{ entries: FinanceEntry[]; onClose: () => void; onDone: () => void }> = ({ entries, onClose, onDone }) => {
+  const rec = entries[0]?.tipo === 'receber';
+  const [pagoEm, setPagoEm] = useState(todayIso());
+  const [forma, setForma] = useState<PaymentMethod>('pix');
+  const [conta, setConta] = useState('');
+  const total = round2(entries.reduce((s, e) => s + e.valor, 0));
+  const go = () => {
+    const feitas = settleEntries(entries, { pagoEm, formaPagamento: forma, contaId: conta || undefined });
+    notify(`${feitas.length} ${rec ? 'recebimento(s)' : 'pagamento(s)'} registrado(s) — ${money(round2(feitas.reduce((s, e) => s + e.valor, 0)))}.`);
+    onDone();
+  };
+  return (
+    <Modal title={rec ? `Receber ${entries.length} conta(s)` : `Baixar ${entries.length} conta(s)`} onClose={onClose}
+      footer={<><button type="button" className={btnSecondary} onClick={onClose}>Cancelar</button><button type="button" className={btnSuccess} onClick={go} disabled={!entries.length}><CheckCircle2 className="w-4 h-4" /> Confirmar {money(total)}</button></>}>
+      <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 mb-3 text-xs">
+        {entries.map(e => (
+          <div key={e.id} className="flex items-center gap-2 px-3 py-1.5">
+            <span className="text-slate-500 whitespace-nowrap">{dateBr(e.vencimento)}</span>
+            <span className="flex-1 truncate font-semibold text-slate-800">{e.descricao}{e.parcela ? ` (${e.parcela})` : ''}</span>
+            <span className="font-bold whitespace-nowrap">{money(e.valor)}</span>
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={rec ? 'Data do recebimento' : 'Data do pagamento'}><input type="date" className={inputCls} value={pagoEm} onChange={e => setPagoEm(e.target.value)} /></Field>
+        <Field label="Forma">
+          <select className={inputCls} value={forma} onChange={e => setForma(e.target.value as PaymentMethod)}>
+            {(Object.keys(PAYMENT_LABEL) as PaymentMethod[]).map(k => <option key={k} value={k}>{PAYMENT_LABEL[k]}</option>)}
+          </select>
+        </Field>
+        <Field label="Conta" className="col-span-2" hint={conta ? undefined : 'Vazio: cada lançamento sai da sua própria conta.'}><AccountSelect value={conta} onChange={setConta} /></Field>
+      </div>
+      <p className="text-[11px] text-slate-500 mt-3">Cada conta é baixada pelo seu valor, sem juros nem desconto. Para lançar juros ou desconto, dê a baixa individual.</p>
     </Modal>
   );
 };

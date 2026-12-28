@@ -3,6 +3,7 @@
  * As telas usam só este arquivo + rules.ts.
  */
 import { host, importLocalClients } from './host.platform';
+import { categoryNfse } from './serviceCategories';
 import { active, batch, configureStore, getCollection, getSettings, importAll as importStore, removeRecord, saveSettings, upsertRecord } from './store';
 import { ANDAMENTO_SALE, dailyLogTotal, directCost, docTotals, formatNumber, newId, payrollTotals, round2, splitInstallments, todayIso } from './rules';
 import type {
@@ -197,6 +198,19 @@ export function saveAccount(a: Partial<FinanceAccount>): FinanceAccount {
 
 /** Conta cujos dados bancários vão por padrão nas propostas. */
 export const defaultProposalAccount = () => active('accounts').find(a => a.padraoProposta && a.ativo !== false);
+
+/** contas com dados para o cliente pagar (banco/agência/conta ou PIX) */
+export const accountsWithBankData = () => active('accounts').filter(a => a.ativo !== false && !!(a.pix || a.conta || a.banco));
+
+/**
+ * Conta cujos dados bancários vão na proposta: a escolhida no orçamento; senão a
+ * marcada como padrão; senão a primeira com dados. Nenhuma se o orçamento oculta.
+ */
+export function quoteBankAccount(q: Pick<Quote, 'contaBancariaId' | 'ocultarDadosBancarios'>): FinanceAccount | undefined {
+  if (q.ocultarDadosBancarios) return undefined;
+  const escolhida = q.contaBancariaId ? active('accounts').find(a => a.id === q.contaBancariaId) : undefined;
+  return escolhida || defaultProposalAccount() || accountsWithBankData()[0];
+}
 export const saveCategory = (c: Partial<Category>) => upsertRecord('categories', c);
 
 /**
@@ -256,8 +270,11 @@ export const quoteObjetivoSugerido = (q: Pick<Quote, 'lines'>): string =>
 export const quoteNormas = (q: Pick<Quote, 'lines'>): string[] => [...new Set(quoteCatalogServices(q).flatMap(s => s.normas || []))];
 
 /** Códigos da NFS-e do orçamento: os informados nele; senão os do serviço do catálogo de maior valor. */
-export function quoteNfseCodes(q: Pick<Quote, 'lines' | 'nfse'>): ServiceNfseCodes | undefined {
+/** Códigos da NFS-e do orçamento: os do próprio orçamento; senão os da categoria; senão os do serviço do catálogo de maior valor. */
+export function quoteNfseCodes(q: Pick<Quote, 'lines' | 'nfse'> & { categoria?: string }): ServiceNfseCodes | undefined {
   if (q.nfse?.cTribNac) return q.nfse;
+  const cat = categoryNfse(q.categoria);
+  if (cat) return cat;
   const services = active('services');
   return q.lines.map(l => ({ v: (Number(l.quantidade) || 0) * (Number(l.precoUnitario) || 0), sv: l.serviceId ? services.find(s => s.id === l.serviceId) : undefined }))
     .filter(x => x.sv?.nfse?.cTribNac).sort((a, b) => b.v - a.v)[0]?.sv?.nfse;
@@ -290,7 +307,7 @@ export function saveQuote(q: Partial<Quote>): Quote {
   const saved = upsertRecord('quotes', data);
   // orçamento aprovado: a obra acompanha cliente, título e itens
   const sale = quoteSale(saved);
-  if (sale) upsertRecord('sales', { ...sale, clientId: saved.clientId, titulo: saved.titulo, lines: saved.lines.map(l => ({ ...l })), descontoValor: saved.descontoValor });
+  if (sale) upsertRecord('sales', { ...sale, clientId: saved.clientId, titulo: saved.titulo, categoria: saved.categoria, lines: saved.lines.map(l => ({ ...l })), descontoValor: saved.descontoValor });
   return syncOpportunity(saved);
 }
 
@@ -311,7 +328,7 @@ export function syncOpportunity(q: Quote): Quote {
   if (!opp) {
     if (q.opportunityId || (q.status !== 'rascunho' && q.status !== 'enviado')) return q;
     const novo = upsertRecord('opportunities', {
-      numero: nextNumber('oportunidade'), titulo: q.titulo || `Orçamento ${q.numero}`, clientId: q.clientId || undefined,
+      numero: nextNumber('oportunidade'), titulo: q.titulo || `Orçamento ${q.numero}`, clientId: q.clientId || undefined, categoria: q.categoria,
       etapa: 'proposta', valorPrevisto: total(q), responsavel: host.currentUser()?.name || undefined
     } as Partial<Opportunity>);
     return upsertRecord('quotes', { ...q, opportunityId: novo.id });
@@ -331,6 +348,7 @@ export function syncOpportunity(q: Quote): Quote {
     patch = { valorPrevisto: total(q), ...(voltar ? { etapa: 'proposta' as const, fechadaEm: undefined } : {}) };
     if (!opp.clientId && q.clientId) patch.clientId = q.clientId;
   }
+  if (!opp.categoria && q.categoria) patch.categoria = q.categoria;
   const muda = (Object.keys(patch) as Array<keyof Opportunity>).some(k => patch[k] !== opp[k]);
   if (muda) upsertRecord('opportunities', { ...opp, ...patch });
   return q;
@@ -355,7 +373,7 @@ export function approveQuote(q: Quote): { quote: Quote; sale: Sale } {
   let quote!: Quote;
   batch(() => {
     sale = upsertRecord('sales', {
-      numero: nextNumber('venda'), clientId: q.clientId, quoteId: q.id, titulo: q.titulo, dataVenda: todayIso(),
+      numero: nextNumber('venda'), clientId: q.clientId, quoteId: q.id, titulo: q.titulo, categoria: q.categoria, dataVenda: todayIso(),
       lines: q.lines.map(l => ({ ...l })), descontoValor: q.descontoValor, status: 'aberta',
       observacoes: [q.condicoesPagamento && `Condições: ${q.condicoesPagamento}`, q.prazoExecucao && `Prazo: ${q.prazoExecucao}`].filter(Boolean).join('\n')
     } as Partial<Sale>);
@@ -462,6 +480,22 @@ export function settleEntry(e: FinanceEntry, b: { pagoEm: string; valorPago: num
     if (p) upsertRecord('payrolls', { ...p, pagoEm: b.pagoEm, formaPagamento: b.formaPagamento });
   }
   return saved;
+}
+
+/**
+ * Baixa de várias contas de uma vez: cada uma pelo seu valor, na mesma data e forma.
+ * contaId vazio = mantém a conta de cada lançamento. Já pagas ou canceladas ficam de fora.
+ */
+export function settleEntries(list: FinanceEntry[], b: { pagoEm: string; formaPagamento: PaymentMethod; contaId?: string }): FinanceEntry[] {
+  const out: FinanceEntry[] = [];
+  batch(() => {
+    for (const e of list) {
+      const atual = getCollection('entries').find(x => x.id === e.id) || e;
+      if (atual.pagoEm || atual.cancelado) continue;
+      out.push(settleEntry(atual, { pagoEm: b.pagoEm, valorPago: atual.valor, jurosMulta: 0, desconto: 0, formaPagamento: b.formaPagamento, contaId: b.contaId || atual.contaId }));
+    }
+  });
+  return out;
 }
 
 export function reopenEntry(e: FinanceEntry): FinanceEntry {
@@ -583,8 +617,8 @@ export function quoteFromSheet(s: PricingSheet): Quote {
     ...(existing?.lines || []).filter(l => lineKind(l) === 'material' && !isSheetMaterialLine(l))
   ];
   const quote = existing
-    ? saveQuote({ ...existing, clientId: s.clientId, titulo: s.descricao, lines, condicoesPagamento: s.condPagamento })
-    : saveQuote({ ...newQuoteDraft(), clientId: s.clientId, titulo: s.descricao, dataEmissao: s.data, lines, condicoesPagamento: s.condPagamento, observacoes: s.observacao || getSettings().quoteObservacoes,
+    ? saveQuote({ ...existing, clientId: s.clientId, titulo: s.descricao, categoria: s.categoria || existing.categoria, lines, condicoesPagamento: s.condPagamento })
+    : saveQuote({ ...newQuoteDraft(), clientId: s.clientId, titulo: s.descricao, categoria: s.categoria, dataEmissao: s.data, lines, condicoesPagamento: s.condPagamento, observacoes: s.observacao || getSettings().quoteObservacoes,
       // forma de pagamento padrão do cliente (o texto já veio na ficha)
       ...(host.findClient(s.clientId)?.pagamento ? { pagamento: { ...host.findClient(s.clientId)!.pagamento! } } : {}) });
   upsertRecord('pricingSheets', { ...s, quoteId: quote.id });

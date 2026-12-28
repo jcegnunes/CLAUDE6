@@ -122,3 +122,62 @@ describe('modelos de proposta', () => {
     if (process.env.PROPOSTA_DUMP) writeFileSync(process.env.PROPOSTA_DUMP + '/proposta-completa-sem-timbrado.pdf', Buffer.from(doc.output('arraybuffer')));
   });
 });
+
+describe('proposta simplificada (modelo v5)', () => {
+  it('cabeçalho com endereço e engenheiro, blocos e rodapé com contatos', async () => {
+    const q = montar('simplificada', false);
+    const st = getSettings();
+    saveSettings({ ...st, empresa: { ...st.empresa, nome: 'JVM ENGENHARIA & TREINAMENTO', documento: '29894500000104', endereco: 'Quadra EQ 304/307, Santa Maria', cidade: 'Brasília/DF', telefone: '(61) 98530-0679', email: 'contato@exemplo.com.br' },
+      proposta: {} });
+    // dados da empresa de Configurações e Backup têm prioridade sobre os da Gestão
+    vi.stubGlobal('window', Object.assign(globalThis.window || {}, { dispatchEvent: () => true }));
+    const { DielectricStorageService } = await import('../../../services/syncEngine');
+    DielectricStorageService.saveCompanyInfo({ ...DielectricStorageService.getCompanyInfo(), name: 'JVM ENGENHARIA & TREINAMENTO', cnpj: '29.894.500/0001-04', address: 'Quadra EQ 304/307', number: '', complement: '', neighborhood: 'Santa Maria', city: 'Brasília', state: 'DF', phone: '(61) 98530-0679', email: 'contato@exemplo.com.br', website: 'https://www.exemplo.com.br/', instagram: 'jvm_teste', logoUrl: '', ownerCompanyId: undefined,
+      technicalResponsible: { name: 'Fulano de Tal', title: 'Responsável Técnico', creaNumber: '24481/D-DF', rnp: '' } });
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(quotePdf(q).output('arraybuffer')) }).promise;
+    const tc = await (await pdf.getPage(1)).getTextContent();
+    const txt = tc.items.map(i => ('str' in i ? i.str : '')).join('\n').replace(/ +/g, ' ');
+    for (const s of ['Quadra EQ 304/307', 'Santa Maria – Brasília/DF', 'Eng. Fulano de Tal · CREA 24481/D-DF', 'Eng. Fulano de Tal · CREA 24481/D-DF', 'PROPOSTA COMERCIAL', 'CNPJ 29.894.500/0001-04',
+      'CLIENTE', 'EMISSÃO', 'VÁLIDA ATÉ', 'SERVIÇOS', 'TOTAL DO ORÇAMENTO', 'De acordo', '(61) 98530-0679', 'www.exemplo.com.br', '@jvm_teste', 'Página 1 de 1']) {
+      expect(txt, s).toContain(s);
+    }
+  });
+});
+
+describe('logo do cliente na proposta completa (opcional)', () => {
+  const imagens = (q: Quote) => (quotePdf(q).output().match(/\/Subtype \/Image/g) || []).length;
+  it('só entra quando marcada no orçamento e o cliente tem logo', async () => {
+    const q = montar('completa', false);
+    const { host } = await import('../repository');
+    const cli = { id: q.clientId, tipo: 'PJ', razaoSocial: 'RCS TECNOLOGIA S/A', nomeFantasia: 'RCS', documento: '08220952000122', endereco: 'SAAN Quadra 3', cidade: 'Brasília', estado: 'DF', telefone: '', email: '', responsavel: 'Fulano' } as never as ReturnType<typeof host.findClient> & object;
+    const spy = vi.spyOn(host, 'findClient').mockReturnValue(cli);
+    const sem = imagens(q);
+    spy.mockReturnValue({ ...cli, logoUrl: pngDataUrl(80, 40) });
+    expect(imagens(q)).toBe(sem);
+    expect(imagens({ ...q, exibirLogoCliente: true })).toBe(sem + 1);
+    spy.mockRestore();
+  });
+});
+
+describe('dados bancários nas propostas', () => {
+  const texto = async (q: Quote) => {
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(quotePdf(q).output('arraybuffer')) }).promise;
+    let t = '';
+    for (let i = 1; i <= pdf.numPages; i++) t += (await (await pdf.getPage(i)).getTextContent()).items.map(x => ('str' in x ? x.str : '')).join('\n') + '\n';
+    return t.replace(/ +/g, ' ');
+  };
+  it('aparecem na simplificada e na completa (conta padrão ou primeira com dados) e somem com "não exibir"', async () => {
+    for (const modelo of ['simplificada', 'completa'] as const) {
+      const q = { ...montar(modelo, false), contaBancariaId: undefined };
+      upsertRecord('accounts', { nome: 'Inter', tipo: 'banco', saldoInicial: 0, ativo: true, banco: 'INTER', agencia: '0001-9', conta: '12345678', pix: 'pix@empresa.com.br', favorecido: 'JVM ENGENHARIA LTDA' } as never);
+      const t = await texto(q);
+      expect(t, modelo).toContain('PIX: pix@empresa.com.br');
+      expect(t, modelo).toContain('Banco: INTER');
+      expect(t, modelo).toMatch(modelo === 'completa' ? /Dados Bancários para Pagamento/ : /DADOS PARA PAGAMENTO/);
+      expect(await texto({ ...q, ocultarDadosBancarios: true }), modelo).not.toContain('pix@empresa.com.br');
+      Object.keys(mem).forEach(k => delete mem[k]); __resetLocalStoreForTests(); __resetCache(); configureStore({ companyId: () => 'emp', userName: () => 'Teste' });
+    }
+  });
+});

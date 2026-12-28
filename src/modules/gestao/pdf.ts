@@ -5,6 +5,7 @@ import { bankDetailsLines, dateBr, docTotals, paymentTermText, lineKind, lineTot
 import { getSettings, host, active, quoteNormas, saleLabel } from './repository';
 import type { Payroll, Quote, Worker } from './types';
 import { quotePdfCompleta } from './pdfCompleta';
+import { quotePdfSimples } from './pdfSimples';
 
 const NAVY: [number, number, number] = [10, 37, 64];
 
@@ -57,76 +58,7 @@ function block(doc: jsPDF, y: number, title: string, text: string): number {
 
 export function quotePdf(q: Quote): jsPDF {
   if (q.modeloProposta === 'completa') return quotePdfCompleta(q);
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  let y = header(doc, 'PROPOSTA COMERCIAL', q.numero);
-  const c = host.findClient(q.clientId);
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'bold'); doc.text('Cliente', 14, y);
-  doc.setFont('helvetica', 'normal');
-  const cl = [c?.razaoSocial || c?.nomeFantasia || '—', c?.documento && formatDoc(c.documento), c?.responsavel && `A/C ${c.responsavel}`, [c?.endereco, c?.cidade, c?.estado].filter(Boolean).join(', '), [c?.telefone, c?.email].filter(Boolean).join(' · ')].filter(Boolean) as string[];
-  doc.text(cl, 14, y + 5);
-  const w = doc.internal.pageSize.getWidth();
-  doc.text([`Emissão: ${dateBr(q.dataEmissao)}`, `Validade: ${dateBr(quoteExpiry(q))}`, ...(q.pedido?.numero ? [`Pedido do cliente: ${q.pedido.numero}${q.pedido.data ? ` de ${dateBr(q.pedido.data)}` : ''}`] : [])], w - 14, y + 5, { align: 'right' });
-  y += 7 + cl.length * 4;
-  if (q.titulo) { doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(q.titulo, 14, y + 3); y += 8; }
-
-  const t = docTotals(q.lines, q.descontoValor);
-  const finalY = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
-  const groups: Array<[string, typeof q.lines, number, [number, number, number]]> = [
-    ['SERVIÇOS', q.lines.filter(l => lineKind(l) === 'servico'), t.servicos, NAVY],
-    ['MATERIAIS', q.lines.filter(l => lineKind(l) === 'material'), t.materiais, [154, 82, 22]]
-  ];
-  for (const [title, lines, sub, color] of groups) {
-    if (!lines.length) continue;
-    autoTable(doc, {
-      startY: y,
-      head: [
-        [{ content: title, colSpan: 6, styles: { halign: 'left', fillColor: color } }],
-        ['#', 'Descrição', 'Un.', 'Qtd.', 'Valor unit.', 'Total']
-      ],
-      body: lines.map((l, i) => [String(i + 1), l.descricao, l.unidade, l.quantidade.toLocaleString('pt-BR'), money(l.precoUnitario), money(lineTotal(l))]),
-      foot: [['', '', '', '', `Subtotal ${title.toLowerCase()}`, money(sub)]],
-      theme: 'grid',
-      styles: { fontSize: 8.5, cellPadding: 2 },
-      headStyles: { fillColor: [71, 85, 105] },
-      footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold' },
-      columnStyles: { 0: { cellWidth: 8 }, 2: { cellWidth: 14 }, 3: { cellWidth: 14, halign: 'right' }, 4: { cellWidth: 30, halign: 'right' }, 5: { cellWidth: 30, halign: 'right' } }
-    });
-    y = finalY() + 4;
-  }
-  const w0 = doc.internal.pageSize.getWidth();
-  autoTable(doc, {
-    startY: y,
-    body: [
-      ...(t.servicos > 0 && t.materiais > 0 ? [['Total de serviços', money(t.servicos)], ['Total de materiais', money(t.materiais)]] : []),
-      ...(t.desconto > 0 ? [['Desconto', `− ${money(t.desconto)}`]] : []),
-      [{ content: 'TOTAL DO ORÇAMENTO', styles: { fontStyle: 'bold' } }, { content: money(t.total), styles: { fontStyle: 'bold' } }]
-    ],
-    theme: 'plain',
-    styles: { fontSize: 9, cellPadding: 1.5 },
-    margin: { left: w0 - 14 - 90 },
-    tableWidth: 90,
-    columnStyles: { 1: { halign: 'right' } }
-  });
-  y = finalY() + 8;
-  // simplificada: só cita as normas
-  y = block(doc, y, 'Normas de referência', quoteNormas(q).join('; '));
-  y = block(doc, y, 'Condições de pagamento', [paymentTermText(q.pagamento, t.total), q.condicoesPagamento].filter(s => (s || '').trim()).join('\n'));
-  const conta = q.contaBancariaId ? active('accounts').find(a => a.id === q.contaBancariaId) : undefined;
-  y = block(doc, y, 'Dados para pagamento', bankDetailsLines(conta).join('\n'));
-  y = block(doc, y, 'Prazo de execução', q.prazoExecucao);
-  y = block(doc, y, 'Observações', q.observacoes);
-
-  const h = doc.internal.pageSize.getHeight();
-  if (y > h - 45) { doc.addPage(); y = 30; }
-  y = Math.max(y + 10, h - 45);
-  doc.setDrawColor(148, 163, 184);
-  doc.line(14, y, 90, y); doc.line(w - 90, y, w - 14, y);
-  doc.setFontSize(8);
-  doc.text(getSettings().empresa.nome || 'Empresa', 52, y + 4, { align: 'center' });
-  doc.text('De acordo — ' + (c?.nomeFantasia || c?.razaoSocial || 'Cliente'), w - 52, y + 4, { align: 'center' });
-  footer(doc);
-  return doc;
+  return quotePdfSimples(q);
 }
 
 export function payrollPdf(p: Payroll, worker: Worker | undefined): jsPDF {

@@ -6,6 +6,7 @@ import { TestRecord, CompanyLabInfo } from '../types';
 import { getASTMD178Entry } from './astmBlanketMattingService';
 import { TABELA_4_NBR_16295, getClosestGloveLength, isGloveTest } from './nbr16295Service';
 import { DielectricStorageService } from './syncEngine';
+import { drawLogoFit, reportClientLogo } from './clientLogo';
 import { ValidationPortalService } from './validationPortalService';
 import { formatDateBR, nc } from '../utils/dateUtils';
 import { displayUnit, generateGaugeCanvasDataUrl, leakageGaugeScale } from '../utils/gaugeUtils';
@@ -512,9 +513,11 @@ export async function renderLaudoToDoc(
     { label: 'Setor / Lotação:', value: nc(test.collaboratorSector || matchingOS?.collaboratorSector) }
   );
 
-  // Renderizar o Grid de 3 colunas
+  // Renderizar o Grid de 3 colunas (com a logo do cliente à direita, se a opção estiver ligada)
+  const clientLogo = reportClientLogo(test.clientId, test.clientName);
+  const logoColW = clientLogo ? 26 : 0;
   const numCols = 3;
-  const colW = (contentWidth - 4) / numCols;
+  const colW = (contentWidth - 4 - logoColW) / numCols;
   const rowHeight = 6.0;
   const numRows = Math.ceil(clientFields.length / numCols);
   const cardBoxHeight = numRows * rowHeight + 1.8;
@@ -524,6 +527,12 @@ export async function renderLaudoToDoc(
   doc.roundedRect(margin, y, contentWidth, cardBoxHeight, 1, 1, 'F');
   doc.setDrawColor(borderGray[0], borderGray[1], borderGray[2]);
   doc.roundedRect(margin, y, contentWidth, cardBoxHeight, 1, 1, 'D');
+  if (clientLogo) {
+    const lx = margin + contentWidth - logoColW + 1, lh = Math.min(cardBoxHeight - 3, 20);
+    doc.setFillColor(255, 255, 255);
+    doc.roundedRect(lx, y + (cardBoxHeight - lh) / 2, logoColW - 2.5, lh, 1, 1, 'F');
+    drawLogoFit(doc, clientLogo, lx + 1, y + (cardBoxHeight - lh) / 2 + 1, logoColW - 4.5, lh - 2);
+  }
 
   clientFields.forEach((field, index) => {
     if (!field.label) return;

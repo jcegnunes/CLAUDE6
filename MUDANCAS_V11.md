@@ -299,3 +299,46 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
 - **Clientes** (no módulo Gestão, ou cliente marcado como Gestão): bloco "Condições de pagamento do cliente" com a forma padrão (à vista, 30/60/90 dias, outro prazo, parcelado) e o texto combinado. Também no cadastro rápido de cliente da Gestão. Gravado no próprio cliente (vai no payload: sem mudança no Supabase).
 - **Orçamento**: ao escolher o cliente (ou abrir orçamento novo já com cliente), forma e texto vêm do cadastro; só substitui o que estiver vazio, no texto padrão dos Parâmetros ou vindo do cliente anterior. **Ficha de precificação**: "Cond. PG" recebe a forma + o texto do cliente; o orçamento gerado pela ficha leva a forma de pagamento do cliente.
 - O formulário de Clientes agora mantém as observações já gravadas do cliente ao salvar.
+
+## Gestão — novo modelo da proposta simplificada (2026-12-26)
+
+- `pdfSimples.ts` (modelo "ORC v5"): faixa azul no topo, logo + nome, CNPJ, endereço e engenheiro/CREA; "PROPOSTA COMERCIAL" e número à direita; cartões de cliente e datas (emissão, validade, pedido); tabelas Serviços (azul) e Materiais (verde) com subtotal; total em faixa azul; blocos cinza (normas, condições, dados para pagamento, prazo, observações); assinaturas; rodapé com telefone, e-mail, site e Instagram e "Página x de y" em todas as páginas.
+- Dados da empresa (nome, CNPJ, endereço, bairro/cidade/UF, telefone, e-mail, site, Instagram, logo e responsável técnico/CREA) vêm de **Configurações e Backup** — os mesmos dos laudos (platformCompany() em host.platform.ts lê getCompanyInfo()). Os Parâmetros da Gestão só completam o que estiver vazio lá.
+
+## Gestão — categorias de serviço com dados da NFS-e (2026-12-26)
+
+- Categoria do serviço na planilha de precificação e no orçamento; segue para a oportunidade e para a obra.
+- Cadastro em **Precificação → Categorias e NFS-e** (`serviceCategories.ts`, `views/ServiceCategoriesView.tsx`; salvo em `settings.categoriasServico`, sem cadastro vale a lista padrão). Cada categoria tem código de tributação nacional, NBS, IBS/CBS, discriminação padrão da nota, ISS retido e alíquota. Renomear atualiza orçamentos, planilhas, serviços, oportunidades e obras.
+- NFS-e: códigos do orçamento → da categoria → do serviço do catálogo → catálogo da NFS-e. A nota da parcela a receber usa a categoria da obra.
+
+## Clientes (todos os módulos) — logo do cliente (2026-12-26)
+
+- `views/ClientsView.tsx`: bloco "Logo do cliente" no cadastro (enviar, trocar, remover). A imagem é reduzida para até 400 px (JPEG, fundo branco, `compressImage`) e salva em `Client.logoUrl`. Sincroniza pelo payload, sem mudança no Supabase.
+- Na lista de clientes, a logo aparece no lugar do ícone. Na Gestão fica disponível como `GClient.logoUrl`.
+
+## Logo do cliente opcional na proposta completa e nos relatórios (2026-12-26)
+
+- Proposta completa: caixa "Exibir a logo do cliente" no bloco "Proposta completa" do orçamento (`Quote.exibirLogoCliente`). A logo vai à direita de "Dados do Cliente" (`pdfCompleta.ts`).
+- Relatórios: opção "Exibir a logo do cliente nos relatórios" em Configurações e Backup (`CompanyLabInfo.clientLogoInReports`, desligada por padrão). Helper em `services/clientLogo.ts`. Vale para o laudo de ensaio (grade de identificação), o relatório consolidado e o resumo de lote (bloco de dados do cliente) e o laudo SPDA (capa).
+- Cliente sem logo cadastrada: o documento sai como antes.
+
+## Gestão — baixa de várias contas de uma vez (2026-12-26)
+
+- Contas a pagar (e a receber): caixa de seleção nas contas em aberto. O cabeçalho seleciona todas do filtro atual. A barra "Baixar selecionadas" ("Receber selecionadas" em Contas a receber) mostra quantidade e total.
+- A janela pede data, forma e conta. Conta vazia mantém a conta de cada lançamento. Cada conta é baixada pelo seu valor, sem juros nem desconto. `settleEntries` em repository.ts grava tudo em um `batch` e pula as que já estão pagas ou canceladas.
+- Funil: botão "Novo orçamento"; "Nova oportunidade" virou "Visita técnica".
+
+## Gestão — cadastro de diaristas dentro de Diárias (2026-12-26)
+
+- Diárias de mão de obra: botão "Profissionais diaristas (n ativos)". Abre a lista com busca, novo, editar e excluir.
+- A lista e o cadastro viraram o componente `WorkersPanel` (RegistersView.tsx). Cadastros → Profissionais usa o mesmo componente, então não há duplicação.
+
+## Gestão — dados bancários nas propostas simplificada e completa (2026-12-26)
+
+- `quoteBankAccount(q)` em repository.ts escolhe a conta: a escolhida no orçamento; senão a marcada como padrão da proposta; senão a primeira conta ativa com banco/conta ou PIX. Se `ocultarDadosBancarios` estiver marcado, nenhuma conta é usada.
+- O orçamento ganhou o campo "Dados bancários na proposta", com as opções Padrão, uma conta específica ou Não exibir. O campo mostra uma prévia dos dados.
+- Na proposta simplificada os dados saem no bloco "DADOS PARA PAGAMENTO". Na completa, saem na seção própria "Dados Bancários para Pagamento", depois das condições de pagamento.
+- Ajuste no formulário do orçamento:
+  - Ficou um único campo "Dados bancários na proposta", junto da forma de pagamento (em PaymentFields). As opções são Padrão, uma conta específica ou Não mostrar.
+  - O campo "Vendedor (comissão)" saiu do formulário. Os dados de comissão já gravados continuam.
+  - O bloco "Nota fiscal (NFS-e)" foi para o fim do formulário.

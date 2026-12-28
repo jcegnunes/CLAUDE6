@@ -50,23 +50,7 @@ export const RegistersView: React.FC<{ initialTab?: Tab }> = ({ initialTab }) =>
         </Table>
       </>}
 
-      {tab === 'profissionais' && <>
-        <div className="flex justify-between gap-2 mb-3"><SearchBox value={q} onChange={setQ} />{newBtn('Novo profissional', { nome: '', cpf: '', funcao: '', telefone: '', valorDiaria: getSettings().sheetRef.diariaAjudante, valorTransporte: getSettings().sheetRef.passagem, valorRefeicao: getSettings().sheetRef.refeicao, pix: '', ativo: true })}</div>
-        <Table head={<><th className={thCls}>Nome</th><th className={thCls}>Função</th><th className={thCls}>CPF</th><th className={thCls}>Telefone / PIX</th><th className={`${thCls} text-right`}>Diária</th><th className={thCls}>Situação</th><th className={`${thCls} text-right`}>Ações</th></>}>
-          {active('workers').filter(w => matches(q, w.nome, w.funcao, w.cpf)).sort((a, b) => a.nome.localeCompare(b.nome)).map(w => (
-            <tr key={w.id} className="hover:bg-slate-50">
-              <td className={`${tdCls} font-semibold`}>{w.nome}</td><td className={tdCls}>{w.funcao}</td><td className={tdCls}>{formatDoc(w.cpf)}</td>
-              <td className={tdCls}>{w.telefone}{w.pix && <div className="text-slate-500">PIX {w.pix}</div>}</td>
-              <td className={`${tdCls} text-right font-bold`}>{money(w.valorDiaria)}{(w.valorTransporte || w.valorRefeicao) ? <div className="text-[10px] font-normal text-slate-500">transp. {money(w.valorTransporte || 0)} · ref. {money(w.valorRefeicao || 0)}</div> : null}</td>
-              <td className={tdCls}>{w.ativo === false ? <Badge color="slate">Inativo</Badge> : <Badge color="green">Ativo</Badge>}</td>
-              <td className={`${tdCls} text-right whitespace-nowrap`}>
-                <button type="button" className={btnIcon} onClick={() => setEdit({ tab, rec: w as unknown as Record<string, unknown> })}><Pencil className="w-4 h-4" /></button>
-                <button type="button" className={btnIcon} onClick={() => del('workers', w.id, w.nome)}><Trash2 className="w-4 h-4" /></button>
-              </td>
-            </tr>
-          ))}
-        </Table>
-      </>}
+      {tab === 'profissionais' && <WorkersPanel />}
 
       {tab === 'fornecedores' && <>
         <div className="flex justify-between gap-2 mb-3"><SearchBox value={q} onChange={setQ} />{newBtn('Novo fornecedor', { nome: '', documento: '', telefone: '', email: '', pix: '' })}</div>
@@ -122,6 +106,40 @@ export const RegistersView: React.FC<{ initialTab?: Tab }> = ({ initialTab }) =>
       {edit?.tab === 'clientes' && <ClientForm initial={Object.keys(edit.rec).length ? edit.rec as Partial<GClient> : undefined} onClose={() => setEdit(null)} />}
       {edit && edit.tab !== 'clientes' && <SimpleForm tab={edit.tab} initial={edit.rec} onClose={() => setEdit(null)} />}
     </div>
+  );
+};
+
+const newWorker = (): Record<string, unknown> => ({ nome: '', cpf: '', funcao: '', telefone: '', valorDiaria: getSettings().sheetRef.diariaAjudante, valorTransporte: getSettings().sheetRef.passagem, valorRefeicao: getSettings().sheetRef.refeicao, pix: '', ativo: true });
+
+/** Lista e cadastro dos profissionais diaristas (usado em Cadastros e em Diárias de mão de obra). */
+export const WorkersPanel: React.FC = () => {
+  useGestaoData();
+  const [q, setQ] = useState('');
+  const [edit, setEdit] = useState<Record<string, unknown> | null>(null);
+  const del = async (id: string, name: string) => {
+    if (await confirmAsk(`Excluir "${name}"?`, { danger: true, okLabel: 'Excluir', detail: 'Lançamentos já feitos continuam mostrando o nome.' })) { removeRecord('workers', id); notify('Excluído.'); }
+  };
+  const list = active('workers').filter(w => matches(q, w.nome, w.funcao, w.cpf)).sort((a, b) => a.nome.localeCompare(b.nome));
+  return (
+    <>
+      <div className="flex justify-between gap-2 mb-3"><SearchBox value={q} onChange={setQ} /><button type="button" className={btnPrimary} onClick={() => setEdit(newWorker())}><Plus className="w-4 h-4" /> Novo profissional</button></div>
+      <Table head={<><th className={thCls}>Nome</th><th className={thCls}>Função</th><th className={thCls}>CPF</th><th className={thCls}>Telefone / PIX</th><th className={`${thCls} text-right`}>Diária</th><th className={thCls}>Situação</th><th className={`${thCls} text-right`}>Ações</th></>}>
+        {list.map(w => (
+          <tr key={w.id} className="hover:bg-slate-50">
+            <td className={`${tdCls} font-semibold`}>{w.nome}</td><td className={tdCls}>{w.funcao}</td><td className={tdCls}>{formatDoc(w.cpf)}</td>
+            <td className={tdCls}>{w.telefone}{w.pix && <div className="text-slate-500">PIX {w.pix}</div>}</td>
+            <td className={`${tdCls} text-right font-bold`}>{money(w.valorDiaria)}{(w.valorTransporte || w.valorRefeicao) ? <div className="text-[10px] font-normal text-slate-500">transp. {money(w.valorTransporte || 0)} · ref. {money(w.valorRefeicao || 0)}</div> : null}</td>
+            <td className={tdCls}>{w.ativo === false ? <Badge color="slate">Inativo</Badge> : <Badge color="green">Ativo</Badge>}</td>
+            <td className={`${tdCls} text-right whitespace-nowrap`}>
+              <button type="button" className={btnIcon} title="Editar" onClick={() => setEdit(w as unknown as Record<string, unknown>)}><Pencil className="w-4 h-4" /></button>
+              <button type="button" className={btnIcon} title="Excluir" onClick={() => del(w.id, w.nome)}><Trash2 className="w-4 h-4" /></button>
+            </td>
+          </tr>
+        ))}
+        {list.length === 0 && <tr><td colSpan={7} className={`${tdCls} text-center text-slate-400 py-6`}>{q ? 'Nada encontrado.' : 'Nenhum profissional cadastrado. Clique em “Novo profissional”.'}</td></tr>}
+      </Table>
+      {edit && <SimpleForm tab="profissionais" initial={edit} onClose={() => setEdit(null)} />}
+    </>
   );
 };
 

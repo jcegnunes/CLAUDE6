@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { active, host, saleLabel, saveClient } from '../repository';
 import { ClientPaymentEditor } from './ClientPaymentEditor';
+import { categoryNames } from '../serviceCategories';
 import type { EntryType, GClient } from '../types';
 import { btnPrimary, btnSecondary, Field, inputCls, Modal, notify } from './ui';
 import { ClientsView } from '../../../views/ClientsView';
@@ -117,3 +118,15 @@ export const SupplierSelect: React.FC<{ value?: string; onChange: (id: string) =
     {active('suppliers').sort((a, b) => a.nome.localeCompare(b.nome)).map(s => <option key={s.id} value={s.id}>{s.nome}</option>)}
   </select>
 );
+
+/** Categoria do serviço (lista do catálogo); mantém um valor antigo fora da lista. */
+export function ServiceCategorySelect({ value, onChange, className }: { value?: string; onChange: (v: string | undefined) => void; className?: string }) {
+  const nomes = categoryNames();
+  const extra = value && !nomes.includes(value) ? [value] : [];
+  return (
+    <select className={className || inputCls} value={value || ''} onChange={e => onChange(e.target.value || undefined)}>
+      <option value="">Sem categoria</option>
+      {[...nomes, ...extra].map(c => <option key={c} value={c}>{c}</option>)}
+    </select>
+  );
+}

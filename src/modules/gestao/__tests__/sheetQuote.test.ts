@@ -12,7 +12,7 @@ vi.stubGlobal('localStorage', {
 
 import { __resetCache, configureStore } from '../store';
 import { __resetLocalStoreForTests } from '../../../services/localStore';
-import { getCollection, newSheetDraft, quoteFromSheet, saveQuote, saveSheet } from '../repository';
+import { approveQuote, getCollection, newSheetDraft, quoteFromSheet, saveQuote, saveSheet } from '../repository';
 import { calcSheet, docTotals, newId } from '../rules';
 import type { PricingSheet } from '../types';
 
@@ -47,5 +47,25 @@ describe('orçamento gerado pela ficha de precificação', () => {
     const q2 = quoteFromSheet(getCollection('pricingSheets').find(x => x.id === s.id)!);
     expect(q2.lines.map(l => [l.tipo, l.descricao])).toEqual([['servico', 'Instalação SPDA'], ['material', 'Cabo de cobre 35mm²']]);
     expect(docTotals(q2.lines, q2.descontoValor).materiais).toBe(2000);
+  });
+});
+
+describe('categoria do serviço', () => {
+  it('vai da planilha para o orçamento, a oportunidade e a obra', () => {
+    const s = saveSheet({ ...newSheetDraft(), clientId: 'c1', descricao: 'Termografia painéis', dias: 1, categoria: 'Termografia' } as Partial<PricingSheet>);
+    const q = quoteFromSheet(s);
+    expect(q.categoria).toBe('Termografia');
+    const enviado = saveQuote({ ...q, status: 'enviado' });
+    const opp = getCollection('opportunities').find(o => o.id === enviado.opportunityId);
+    expect(opp?.categoria).toBe('Termografia');
+    const { sale } = approveQuote(getCollection('quotes').find(x => x.id === q.id)!);
+    expect(sale.categoria).toBe('Termografia');
+  });
+
+  it('a escolhida no orçamento não é apagada se a planilha estiver sem categoria', () => {
+    const s = saveSheet({ ...newSheetDraft(), clientId: 'c1', descricao: 'Serviço', dias: 1 } as Partial<PricingSheet>);
+    const q = quoteFromSheet(s);
+    saveQuote({ ...q, categoria: 'Consultoria' });
+    expect(quoteFromSheet(getCollection('pricingSheets').find(x => x.id === s.id)!).categoria).toBe('Consultoria');
   });
 });

@@ -33,7 +33,8 @@ export function toGClient(c: Client): GClient {
     responsavel: c.responsavel || '',
     observacoes: c.observacoes,
     pagamento: c.pagamento,
-    condicoesPagamento: c.condicoesPagamento
+    condicoesPagamento: c.condicoesPagamento,
+    logoUrl: c.logoUrl
   };
 }
 
@@ -60,6 +61,7 @@ export function toPlatformClient(g: Partial<GClient>, prev?: Client): Client {
     observacoes: g.observacoes ?? prev?.observacoes,
     pagamento: 'pagamento' in g ? g.pagamento : prev?.pagamento,
     condicoesPagamento: g.condicoesPagamento ?? prev?.condicoesPagamento,
+    logoUrl: g.logoUrl ?? prev?.logoUrl,
     updatedAt: now
   } as Client;
 }
@@ -115,4 +117,27 @@ export function companyUsers(): Array<{ id: string; name: string; role: string }
     .filter(u => u && u.id && (u.role === 'admin' || u.role === 'administrativo'))
     .map(u => ({ id: u.id, name: u.name, role: u.role }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Dados da empresa em Configurações e Backup (os mesmos dos laudos e certificados), usados nas propostas. */
+export interface PlatformCompanyData {
+  nome?: string; razaoSocial?: string; cnpj?: string; endereco?: string; cidadeUf?: string;
+  phone?: string; email?: string; website?: string; instagram?: string; logoUrl?: string;
+  responsavel?: string; responsavelTitulo?: string; crea?: string; creaEmpresa?: string;
+}
+export function platformCompany(): PlatformCompanyData {
+  try {
+    const i = DielectricStorageService.getCompanyInfo();
+    const id = companyId();
+    // dados de outra empresa no aparelho não servem
+    if (!i || (i.ownerCompanyId && id && i.ownerCompanyId !== id)) return {};
+    const tr = i.technicalResponsible;
+    const cidade = [i.neighborhood, [i.city, i.state].filter(Boolean).join('/')].filter(Boolean).join(' – ');
+    return {
+      nome: i.name, razaoSocial: i.legalName, cnpj: i.cnpj,
+      endereco: [i.address, i.number, i.complement].map(x => (x || '').trim()).filter(Boolean).join(', '), cidadeUf: cidade,
+      phone: i.phone, email: i.email, website: i.website, instagram: i.instagram, logoUrl: i.logoUrl,
+      responsavel: tr?.name, responsavelTitulo: tr?.title, crea: tr?.creaNumber, creaEmpresa: i.creaCompanyRegister
+    };
+  } catch { return {}; }
 }

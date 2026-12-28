@@ -27,6 +27,7 @@ import { lookupCnpj, formatCnpj } from '../services/cnpjService';
 import { quoteStatsByClient, money } from '../modules/gestao/clientStats';
 import { ClientPaymentEditor } from '../modules/gestao/views/ClientPaymentEditor';
 import type { ClientPaymentTerm } from '../types';
+import { compressImage } from '../utils/imageCompressor';
 
 interface ClientsViewProps {
   /**
@@ -73,6 +74,19 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
   // Gestão: condições de pagamento do cliente
   const [pagamento, setPagamento] = useState<ClientPaymentTerm | undefined>(undefined);
   const [condicoesPagamento, setCondicoesPagamento] = useState('');
+  const [logoUrl, setLogoUrl] = useState('');
+  const [logoErro, setLogoErro] = useState<string | null>(null);
+  const logoInputRef = React.useRef<HTMLInputElement>(null);
+  const pickLogo = async (file?: File) => {
+    setLogoErro(null);
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setLogoErro('Selecione uma imagem (PNG, JPG, WebP...).'); return; }
+    if (file.size > 8 * 1024 * 1024) { setLogoErro('Imagem muito grande (máx. 8 MB).'); return; }
+    // reduzida (até 400 px, fundo branco) para caber no cadastro sincronizado
+    const img = await compressImage(file, 400, 400, 0.85);
+    if (!img) { setLogoErro('Não foi possível ler a imagem.'); return; }
+    setLogoUrl(img);
+  };
 
   const loadClients = () => {
     // cada módulo com a sua lista: mostra só os clientes do módulo atual (+ antigos sem marca)
@@ -168,6 +182,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
     setEditingClientId(null);
     setPagamento(undefined);
     setCondicoesPagamento('');
+    setLogoUrl(''); setLogoErro(null);
     // Novo cliente já nasce no módulo atual (SPDA, Ensaios…); vazio = compartilhado.
     setModuleScope(DielectricStorageService.getSessionModule() || '');
   };
@@ -198,6 +213,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
     setModuleScope(client.module || '');
     setPagamento(client.pagamento);
     setCondicoesPagamento(client.condicoesPagamento || '');
+    setLogoUrl(client.logoUrl || ''); setLogoErro(null);
     setCnpjLookupError(null);
     setCnpjLookupSuccess(null);
     setIsAddModalOpen(true);
@@ -223,6 +239,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
     setModuleScope(existingClient.module || '');
     setPagamento(existingClient.pagamento);
     setCondicoesPagamento(existingClient.condicoesPagamento || '');
+    setLogoUrl(existingClient.logoUrl || ''); setLogoErro(null);
     setCnpjLookupError(null);
     setCnpjLookupSuccess(`Modo de edição habilitado para ${existingClient.nomeFantasia || existingClient.razaoSocial}.`);
   };
@@ -314,6 +331,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
       observacoes: existingClient?.observacoes,
       pagamento,
       condicoesPagamento: condicoesPagamento.trim() || undefined,
+      logoUrl: logoUrl || undefined,
       createdAt: existingClient?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -421,9 +439,15 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3">
+                    {client.logoUrl ? (
+                      <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden">
+                        <img src={client.logoUrl} alt={`Logo de ${client.nomeFantasia || client.razaoSocial}`} className="max-w-full max-h-full object-contain" />
+                      </div>
+                    ) : (
                     <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-base shrink-0 group-hover:bg-blue-600 group-hover:text-white transition-colors">
                       <Building2 className="w-5 h-5" />
                     </div>
+                    )}
                     <div>
                       <span className="text-[10px] font-mono font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md block w-fit">
                         {client.cnpj}
@@ -647,6 +671,26 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
                   </div>
                 </div>
               )}
+
+              {/* Logo do cliente */}
+              <div className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
+                <div className="w-16 h-16 rounded-xl bg-white border border-dashed border-slate-300 flex items-center justify-center overflow-hidden shrink-0">
+                  {logoUrl ? <img src={logoUrl} alt="Logo do cliente" className="max-w-full max-h-full object-contain" /> : <Building2 className="w-6 h-6 text-slate-300" />}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-bold text-slate-700">Logo do cliente</div>
+                  <p className="text-[11px] text-slate-500">PNG ou JPG; a imagem é reduzida automaticamente.</p>
+                  {logoErro && <p className="text-[11px] text-red-600 font-semibold">{logoErro}</p>}
+                  <div className="flex flex-wrap gap-2 mt-1.5">
+                    <button type="button" onClick={() => logoInputRef.current?.click()} className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-[11px] font-bold rounded-lg cursor-pointer">
+                      {logoUrl ? 'Trocar logo' : 'Enviar logo'}
+                    </button>
+                    {logoUrl && <button type="button" onClick={() => setLogoUrl('')} className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold rounded-lg cursor-pointer">Remover</button>}
+                  </div>
+                  <input ref={logoInputRef} type="file" accept="image/*" className="hidden" aria-label="Arquivo da logo do cliente"
+                    onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; void pickLogo(f); }} />
+                </div>
+              </div>
 
               {/* CNPJ Input with Instant Search Button */}
               <div className="bg-blue-50/80 p-3.5 rounded-xl border border-blue-200 space-y-2">

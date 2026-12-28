@@ -204,6 +204,8 @@ export interface Client {
   pagamento?: ClientPaymentTerm;
   /** Gestão: condições de pagamento combinadas com o cliente (texto da proposta) */
   condicoesPagamento?: string;
+  /** Logo do cliente (imagem reduzida, data URL) */
+  logoUrl?: string;
   createdAt: string;
   updatedAt: string;
   deletedAt?: string; // Exclusão lógica (propagada ao Supabase)
@@ -597,6 +599,8 @@ export interface CompanyLabInfo {
   email: string;
   website: string;
   instagram?: string;
+  /** exibir a logo do cliente (cadastro do cliente) nos relatórios: laudos, consolidado, resumo de lote e SPDA */
+  clientLogoInReports?: boolean;
   validationBaseUrl?: string; // URL pública (hospedagem do app) para validação de laudos via QR Code
   /** Módulos da plataforma ligados/desligados para a empresa (ausente = ligado) */
   enabledModules?: Record<string, boolean>;

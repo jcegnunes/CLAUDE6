@@ -10,6 +10,7 @@
 import React from 'react';
 import { CHECKLIST_TEMPLATE, SUBSYSTEM_LABEL } from '../checklist';
 import { readCompanyInfo } from '../repository';
+import { reportClientLogo } from '../../../services/clientLogo';
 import {
   BUILDING_TYPE_LABEL, INSPECTION_KIND_LABEL, levelParams, protectionLabel, answerOf, buildingArea,
   buildingPerimeter, buildingsOf, continuityCode, continuityStatus, fmtMilliOhm, fmtOhm, formatCoordinates, fop3Plateau, groundingValue,
@@ -261,6 +262,7 @@ export function groupData(v: SpdaInspection, b: SpdaBuilding | undefined, group:
 // ------------------------------------------------------------------ relatório
 export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspection: v }) => {
   const company = readCompanyInfo();
+  const clientLogo = reportClientLogo(v.clientId, v.clientName);
   const rt = company?.technicalResponsible;
   // executor dos ensaios e responsável técnico são a mesma pessoa → só a assinatura do RT
   const norm = (s?: string) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -435,6 +437,7 @@ export const TechReport: React.FC<{ inspection: SpdaInspection }> = ({ inspectio
           <p className="mt-3 text-[12px] text-slate-600">{isAterr ? 'ABNT NBR 5419-3:2026 (Seção 5.5 e Anexo F) · ABNT NBR 15749:2009' : 'ABNT NBR 5419:2026, Partes 1 a 4 · ABNT NBR 15749:2009'}</p>
           <div className="mt-9">
             <p className="font-bold text-[18px]" style={{ color: NAVY }}>{buildings.map(b => b.name).filter(Boolean).join(' · ') || '—'}</p>
+            {clientLogo && <img src={clientLogo} alt={`Logo de ${v.clientName}`} className="mt-4 mb-1 max-h-16 max-w-[180px] object-contain" />}
             <p className="text-[13px] text-slate-800 mt-1">{v.clientName}</p>
             <p className="text-[13px] text-slate-800">{local}</p>
           </div>

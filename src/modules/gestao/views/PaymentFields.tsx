@@ -1,6 +1,6 @@
 /** Orçamento: forma de pagamento (à vista, 30/60/90 dias, parcelado) e dados bancários da proposta. */
 import React from 'react';
-import { active } from '../repository';
+import { accountsWithBankData, defaultProposalAccount, quoteBankAccount } from '../repository';
 import { bankDetailsLines, paymentTermText } from '../rules';
 import type { PaymentTerm, Quote } from '../types';
 import { Field, inputCls, NumberInput } from './ui';
@@ -29,8 +29,10 @@ export const PaymentFields: React.FC<{ q: Partial<Quote>; set: (p: Partial<Quote
   const t = q.pagamento;
   const op = opcaoDe(t);
   const setT = (p: Partial<PaymentTerm>) => t && set({ pagamento: { ...t, ...p } });
-  const contas = active('accounts').filter(a => a.ativo !== false && bankDetailsLines(a).length > 0);
-  const conta = contas.find(a => a.id === q.contaBancariaId);
+  const contas = accountsWithBankData();
+  const conta = quoteBankAccount(q);
+  const padrao = defaultProposalAccount() || contas[0];
+  const valorConta = q.ocultarDadosBancarios ? '__ocultar__' : (contas.some(a => a.id === q.contaBancariaId) ? q.contaBancariaId! : '');
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4 p-3 rounded-xl border border-slate-200 bg-slate-50">
@@ -63,9 +65,13 @@ export const PaymentFields: React.FC<{ q: Partial<Quote>; set: (p: Partial<Quote
       </div>
       <div>
         <Field label="Dados bancários na proposta" hint={contas.length ? undefined : 'Cadastre banco, agência, conta ou PIX em Cadastros → Contas / caixa.'}>
-          <select className={inputCls} value={conta?.id || ''} onChange={e => set({ contaBancariaId: e.target.value || undefined })}>
-            <option value="">Não mostrar</option>
+          <select className={inputCls} value={valorConta} onChange={e => {
+            const v = e.target.value;
+            set(v === '__ocultar__' ? { ocultarDadosBancarios: true } : { ocultarDadosBancarios: undefined, contaBancariaId: v || undefined });
+          }}>
+            <option value="">Padrão{padrao ? ` (${padrao.nome})` : ''}</option>
             {contas.map(a => <option key={a.id} value={a.id}>{a.nome}</option>)}
+            <option value="__ocultar__">Não mostrar</option>
           </select>
         </Field>
         {conta && <div className="text-[11px] text-slate-600 mt-1.5 space-y-0.5">{bankDetailsLines(conta).map(l => <div key={l}>{l}</div>)}</div>}

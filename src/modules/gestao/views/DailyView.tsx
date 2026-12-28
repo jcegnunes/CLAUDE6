@@ -1,6 +1,7 @@
 /** Diárias de mão de obra: lançamento (individual ou equipe), fechamento e recibo. */
 import React, { useMemo, useState } from 'react';
-import { CalendarDays, FileDown, HandCoins, Pencil, Plus, Trash2, Undo2, Users } from 'lucide-react';
+import { CalendarDays, FileDown, HandCoins, HardHat, Pencil, Plus, Trash2, Undo2, Users } from 'lucide-react';
+import { WorkersPanel } from './RegistersView';
 import {
   active, closePayroll, getCollection, openLogs, removeRecord, saleLabel, saveDailyLog, saveDailyLogsForTeam, undoPayroll, workerName
 } from '../repository';
@@ -28,6 +29,7 @@ export const DailyView: React.FC = () => {
   const [editing, setEditing] = useState<Partial<DailyLog> | null>(null);
   const [team, setTeam] = useState(false);
   const [closing, setClosing] = useState<string | null>(null);
+  const [cadastro, setCadastro] = useState(false);
   const workers = active('workers');
 
   const logs = active('dailyLogs').filter(l => l.data >= start && l.data <= end && (!workerF || l.workerId === workerF)).sort((a, b) => b.data.localeCompare(a.data) || workerName(a.workerId).localeCompare(workerName(b.workerId)));
@@ -48,11 +50,13 @@ export const DailyView: React.FC = () => {
     <div>
       <PageHeader title="Diárias de mão de obra" subtitle="Lance os dias trabalhados por profissional e obra; feche o período, gere o recibo e o pagamento."
         actions={<>
+          <button type="button" className={btnSecondary} onClick={() => setCadastro(true)} title="Cadastrar e editar os profissionais pagos por diária"><HardHat className="w-4 h-4" /> Profissionais diaristas ({workers.filter(w => w.ativo !== false).length})</button>
           <button type="button" className={btnSecondary} onClick={() => setTeam(true)} disabled={!workers.length}><Users className="w-4 h-4" /> Lançar equipe</button>
           <button type="button" className={btnPrimary} onClick={() => setEditing({ data: todayIso(), quantidade: 1, transporte: 0, refeicao: 0, adicionais: 0, descontos: 0, descricao: '', workerId: '' })} disabled={!workers.length}><Plus className="w-4 h-4" /> Lançar diária</button>
         </>} />
 
-      {workers.length === 0 && <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">Cadastre os profissionais em <b>Cadastros → Profissionais</b> (com o valor da diária) para lançar as diárias.</div>}
+      {workers.length === 0 && <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">Cadastre os profissionais no botão <button type="button" className="font-bold underline" onClick={() => setCadastro(true)}>Profissionais diaristas</button> (com o valor da diária) para lançar as diárias.</div>}
+      {cadastro && <Modal size="xl" title="Profissionais diaristas" onClose={() => setCadastro(false)} footer={<button type="button" className={btnSecondary} onClick={() => setCadastro(false)}>Fechar</button>}><WorkersPanel /></Modal>}
 
       <div className="inline-flex rounded-xl border border-slate-300 bg-white overflow-hidden text-xs mb-4">
         <button type="button" onClick={() => setTab('lancamentos')} className={`px-4 py-2 font-semibold ${tab === 'lancamentos' ? 'bg-blue-600 text-white' : 'text-slate-600'}`}>Lançamentos</button>

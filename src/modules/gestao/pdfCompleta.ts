@@ -7,7 +7,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { bankDetailsLines, dateBr, descritivoEmGrupos, docTotals, formatDoc, lineTotal, money, paymentTermText, quoteExpiry, valorPorExtenso } from './rules';
-import { active, getSettings, host, quoteCatalogServices, quoteNormas, quoteObjetivoSugerido } from './repository';
+import { active, getSettings, host, quoteBankAccount, quoteCatalogServices, quoteNormas, quoteObjetivoSugerido } from './repository';
 import type { ProposalAsset, Quote, ServiceInstrument } from './types';
 
 const NAVY: [number, number, number] = [16, 64, 128];
@@ -62,18 +62,19 @@ function heading(c: Ctx, title: string, numero: string, level = 1): void {
 }
 
 /** Texto corrido justificado na margem; parágrafos separados por linha em branco. */
-function para(c: Ctx, text: string, numero: string, indent = 7, opts: { bold?: boolean; size?: number; gap?: number } = {}): void {
+function para(c: Ctx, text: string, numero: string, indent = 7, opts: { bold?: boolean; size?: number; gap?: number; reserveRight?: number } = {}): void {
   const { doc } = c;
   const size = opts.size || 10;
   const lh = size * 0.47;
   for (const p of text.split(/\n\s*\n/).map(s => s.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean)) {
     doc.setFont('helvetica', opts.bold ? 'bold' : 'normal'); doc.setFontSize(size);
-    const lines: string[] = doc.splitTextToSize(p, CW - indent);
+    const tw = CW - indent - (opts.reserveRight || 0);
+    const lines: string[] = doc.splitTextToSize(p, tw);
     lines.forEach((ln, i) => {
       room(c, lh + 1, numero);
       doc.setFont('helvetica', opts.bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...TEXT);
       const last = i === lines.length - 1;
-      doc.text(ln, ML + indent, c.y, last ? {} : { align: 'justify', maxWidth: CW - indent });
+      doc.text(ln, ML + indent, c.y, last ? {} : { align: 'justify', maxWidth: tw });
       c.y += lh;
     });
     c.y += opts.gap ?? 2;
@@ -231,7 +232,19 @@ export function quotePdfCompleta(q: Quote): jsPDF {
     [contato, cli?.telefone, cli?.email].filter(Boolean).join(' · ') && `Contato: ${[contato, cli?.telefone, cli?.email].filter(Boolean).join(' · ')}`,
     q.pedido?.numero && `Pedido de compra: ${q.pedido.numero}${q.pedido.data ? ` de ${dateBr(q.pedido.data)}` : ''}`
   ].filter(Boolean) as string[];
-  para(c, linhaCli.join('\n\n'), num, 7, { gap: 0.6 });
+  // logo do cliente (opcional, marcada no orçamento): à direita dos dados
+  const logoCli = q.exibirLogoCliente && cli?.logoUrl && /^data:image\//.test(cli.logoUrl) ? cli.logoUrl : undefined;
+  if (logoCli) {
+    room(c, 28, num);
+    const top = c.y - 3.5;
+    try {
+      const p = c.doc.getImageProperties(logoCli);
+      const k = Math.min(36 / p.width, 22 / p.height);
+      c.doc.addImage(logoCli, imgFormat(logoCli), W - MR - 36 + (36 - p.width * k) / 2, top + (22 - p.height * k) / 2, p.width * k, p.height * k);
+    } catch { /* imagem inválida: segue sem logo */ }
+    para(c, linhaCli.join('\n\n'), num, 7, { gap: 0.6, reserveRight: 40 });
+    c.y = Math.max(c.y, top + 24);
+  } else para(c, linhaCli.join('\n\n'), num, 7, { gap: 0.6 });
   c.y += 2;
 
   // ---------------------------------------------------------------- objetivo
@@ -287,12 +300,14 @@ export function quotePdfCompleta(q: Quote): jsPDF {
 
   const t = docTotals(q.lines, q.descontoValor);
   const pag = [paymentTermText(q.pagamento, t.total), q.condicoesPagamento].map(s => (s || '').trim()).filter(Boolean);
-  const conta = q.contaBancariaId ? active('accounts').find(a => a.id === q.contaBancariaId) : undefined;
-  const banco = bankDetailsLines(conta);
-  if (pag.length || banco.length) {
+  const banco = bankDetailsLines(quoteBankAccount(q));
+  if (pag.length) {
     heading(c, 'Condições de Pagamento:', num);
     if (pag.length) para(c, pag.join('\n\n'), num);
-    if (banco.length) para(c, `Dados bancários: ${banco.join(' – ')}`, num);
+  }
+  if (banco.length) {
+    heading(c, 'Dados Bancários para Pagamento:', num);
+    para(c, banco.join('\n\n'), num, 7, { gap: 0.8 });
   }
 
   // ---------------------------------------------------------------- valor

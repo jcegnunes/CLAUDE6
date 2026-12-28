@@ -6,7 +6,7 @@ import type { ProposalAsset, ProposalAssetKind, ProposalSettings } from '../type
 import { fotoReduzida } from './ServiceInstruments';
 import { btnIcon, btnSecondary, cardCls, confirmAsk, Field, inputCls, notifyError } from './ui';
 
-const KIND_SIZE: Record<ProposalAssetKind, [number, number]> = { timbrado: [1240, 0.85], portfolio: [900, 0.8], cliente: [400, 0.85] };
+const KIND_SIZE: Record<ProposalAssetKind, [number, number]> = { timbrado: [1240, 0.85], portfolio: [900, 0.8], cliente: [400, 0.85], logo: [600, 0.92] };
 
 const AssetGroup: React.FC<{ tipo: ProposalAssetKind; titulo: string; ajuda: string; unico?: boolean; legenda?: boolean }> = ({ tipo, titulo, ajuda, unico, legenda }) => {
   const [, force] = useState(0);
@@ -57,8 +57,8 @@ export const ProposalSettingsCard: React.FC<{ value: ProposalSettings; onChange:
   );
   return (
     <div className={`${cardCls} p-4 mb-4`}>
-      <h3 className="font-bold text-sm mb-1">Proposta completa</h3>
-      <p className="text-xs text-slate-500 mb-3">Dados e imagens da proposta no modelo completo (capa, dados da empresa, serviços executados, clientes e quem somos). As imagens são salvas na hora; os textos, ao clicar em Salvar.</p>
+      <h3 className="font-bold text-sm mb-1">Propostas (simplificada e completa)</h3>
+      <p className="text-xs text-slate-500 mb-3">A proposta simplificada usa logo, endereço, contatos e responsável técnico de Configurações e Backup (os mesmos dos laudos). Os campos abaixo são da proposta completa. As imagens são salvas na hora; os textos, ao clicar em Salvar.</p>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
         {inp('inscricaoEstadual', 'Inscrição estadual')}
         {inp('cep', 'CEP')}

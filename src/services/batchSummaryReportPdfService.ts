@@ -4,6 +4,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { TestRecord, Client, CompanyLabInfo } from '../types';
 import { DielectricStorageService } from './syncEngine';
+import { drawLogoFit, reportClientLogo } from './clientLogo';
 import { formatDateBR, getTodayBR } from '../utils/dateUtils';
 import { sanitizeForFilename, getEffectiveCollaborator, loadImageAsDataUrl } from './pdfGenerator';
 import { getEquipmentTypeDescription, getApplicableNormsList } from './spreadsheetService';
@@ -240,6 +241,8 @@ export async function exportTestsSummaryReportPDF(
 
   // Cabeçalho da seção com tarja dinâmica
   drawSectionBadge('1. DADOS DO CLIENTE / SOLICITANTE', currentY);
+  const clientLogo = reportClientLogo(primaryClientId, clientName);
+  if (clientLogo) drawLogoFit(doc, clientLogo, margin + usableWidth - 26, currentY + 6.5, 23, 16);
 
   // Linha 1 do Cliente
   doc.setFont('helvetica', 'bold');
@@ -268,7 +271,7 @@ export async function exportTestsSummaryReportPDF(
   doc.setFont('helvetica', 'bold');
   doc.text('Contato / Resp.:', margin + 180, currentY + 15);
   doc.setFont('helvetica', 'normal');
-  doc.text(clientContact.substring(0, 35), margin + 203, currentY + 15);
+  doc.text(clientContact.substring(0, clientLogo ? 18 : 35), margin + 203, currentY + 15);
 
   // Linha 3 do Cliente (Rastreabilidade e Resumo)
   doc.setFont('helvetica', 'bold');
@@ -286,10 +289,10 @@ export async function exportTestsSummaryReportPDF(
   doc.setFont('helvetica', 'bold');
   if (reprovedItems === 0) {
     doc.setTextColor(22, 101, 52); // green-800
-    doc.text(`${approvedItems} Aprovados (${approvalRate}%) - 100% CONFORME`, margin + 205, currentY + 20);
+    doc.text(clientLogo ? `${approvedItems} aprov. (${approvalRate}%) - CONFORME` : `${approvedItems} Aprovados (${approvalRate}%) - 100% CONFORME`, margin + 205, currentY + 20);
   } else {
     doc.setTextColor(153, 27, 27); // red-800
-    doc.text(`${approvedItems} Aprovados | ${reprovedItems} Reprovados (${approvalRate}% aprov.)`, margin + 205, currentY + 20);
+    doc.text(clientLogo ? `${approvedItems} aprov. | ${reprovedItems} reprov.` : `${approvedItems} Aprovados | ${reprovedItems} Reprovados (${approvalRate}% aprov.)`, margin + 205, currentY + 20);
   }
 
   currentY += 27;

@@ -16,6 +16,12 @@ export function openQuote(id: string): void {
   window.dispatchEvent(new CustomEvent('gestao-open-quote'));
 }
 
+/** marcador de "novo orçamento" no lugar do id */
+export const NEW_QUOTE = '__novo__';
+
+/** Abre a tela de Orçamentos já com um orçamento novo (ex.: do funil comercial). */
+export function openNewQuote(): void { openQuote(NEW_QUOTE); }
+
 /** Pega (e limpa) o orçamento pedido por openQuote. */
 export function takeOpenQuote(): string | null {
   try {

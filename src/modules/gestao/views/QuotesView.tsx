@@ -1,7 +1,7 @@
 /** Orçamentos / propostas comerciais. */
 import React, { useEffect, useMemo, useState } from 'react';
 import { FUNNEL_LABEL, LOSS_REASONS, oppStatus } from '../crm';
-import { takeOpenQuote } from '../nav';
+import { NEW_QUOTE, takeOpenQuote } from '../nav';
 import { CheckCircle2, Copy, FileDown, FileSpreadsheet, FileText, Pencil, Plus, Send, Trash2, XCircle, Paperclip, UserPlus, ReceiptText, BookmarkPlus } from 'lucide-react';
 import { NfseEmitDialog } from './NfseView';
 import { draftForQuote, nfseOfQuote, type EmissionDraft } from '../nfse/service';
@@ -12,8 +12,6 @@ import { SheetEditor } from './PricingSheetView';
 import { ServiceEditor } from './PricingView';
 import { NfseCodigos } from './NfseCodigos';
 import { PaymentFields } from './PaymentFields';
-import { sellers } from '../erp';
-import { commissionPct } from '../erpRules';
 import { getSettings, host } from '../repository';
 import { paymentFromClient } from '../clientPayment';
 import { EXEC_STATUS_COLOR, EXEC_STATUS_LABEL, ObraPanel } from './ObraPanel';
@@ -21,7 +19,7 @@ import { dateBr, docTotals, money, quoteAndamento, QUOTE_ANDAMENTO_COLOR, QUOTE_
 import { openPdf, quotePdf } from '../pdf';
 import type { PricingSheet, ProposalModel, Quote, QuoteAndamento, ServiceItem } from '../types';
 import { LinesEditor, LinesTotals, lineVazia } from './LinesEditor';
-import { ClientSelect, PlatformClientForm } from './pickers';
+import { ClientSelect, PlatformClientForm, ServiceCategorySelect } from './pickers';
 import {
   askLossReason, Badge, btnIcon, btnPrimary, btnSecondary, btnSuccess, confirmAsk, EmptyState, Field, inputCls, inputSm, matches, Modal, notify, notifyError,
   NumberInput, PageHeader, SearchBox, Table, tdCls, thCls, useGestaoData
@@ -61,7 +59,12 @@ export const QuotesView: React.FC = () => {
   const edit = (x: Quote) => { const sh = sheetForQuote(x.id); if (sh) setSheetEditing(sh); else setEditing(x); };
   // aberto a partir do funil, do cliente ou das tarefas
   useEffect(() => {
-    const abrir = () => { const id = takeOpenQuote(); const x = id ? active('quotes').find(y => y.id === id) : undefined; if (x) edit(x); };
+    const abrir = () => {
+      const id = takeOpenQuote();
+      if (id === NEW_QUOTE) { setEditing(newQuoteDraft()); return; }
+      const x = id ? active('quotes').find(y => y.id === id) : undefined;
+      if (x) edit(x);
+    };
     abrir();
     window.addEventListener('gestao-open-quote', abrir);
     return () => window.removeEventListener('gestao-open-quote', abrir);
@@ -120,7 +123,7 @@ export const QuotesView: React.FC = () => {
             return (
               <tr key={x.id} className="hover:bg-slate-50">
                 <td className={`${tdCls} font-bold`}>{x.numero}{x.pedido?.numero && <div className="text-[10px] font-semibold text-violet-700 flex items-center gap-0.5">PC {x.pedido.numero}{x.pedido.anexos.length > 0 && <Paperclip className="w-3 h-3" />}</div>}</td>
-                <td className={tdCls}><div className="font-semibold text-slate-900">{clientName(x.clientId)}</div><div className="text-slate-500">{x.titulo}</div></td>
+                <td className={tdCls}><div className="font-semibold text-slate-900">{clientName(x.clientId)}</div><div className="text-slate-500">{x.titulo}</div>{x.categoria && <div className="text-[11px] text-sky-700 font-semibold">{x.categoria}</div>}</td>
                 <td className={tdCls}>{dateBr(x.dataEmissao)}</td>
                 <td className={tdCls}>{dateBr(quoteExpiry(x))}</td>
                 <td className={`${tdCls} text-right`}><div className="font-bold">{money(t.total)}</div>
@@ -178,7 +181,7 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
   const set = (p: Partial<Quote>) => setQ(prev => ({ ...prev, ...p }));
   const obra = q.id ? quoteSale(q) : undefined;
   const sheet = sheetForQuote(q.id);
-  const nfseCodes = quoteNfseCodes({ lines: q.lines || [], nfse: q.nfse }) || { cTribNac: '' };
+  const nfseCodes = quoteNfseCodes({ lines: q.lines || [], nfse: q.nfse, categoria: q.categoria }) || { cTribNac: '' };
   // cadastro de cliente pelo botão do topo: o cliente novo já fica selecionado no orçamento
   const [newClient, setNewClient] = useState(false);
   // salvar o orçamento como serviço do catálogo (abre o cadastro preenchido para conferir)
@@ -232,6 +235,7 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
         <Field label="Validade (dias)" hint={q.dataEmissao ? `Até ${dateBr(quoteExpiry({ dataEmissao: q.dataEmissao, validadeDias: q.validadeDias || 0 }))}` : undefined}>
           <NumberInput value={q.validadeDias || 0} min={0} onChange={n => set({ validadeDias: n })} />
         </Field>
+        <Field label="Categoria do serviço" hint={sheet ? 'Também pode ser escolhida na planilha de precificação.' : 'Preenchida pelo serviço do catálogo, se vazia.'}><ServiceCategorySelect value={q.categoria} onChange={v => set({ categoria: v })} /></Field>
         <Field label="Título / objeto da proposta" className="md:col-span-2"><input className={inputCls} value={q.titulo} onChange={e => set({ titulo: e.target.value })} placeholder="Ex.: Inspeção de SPDA e laudo — Galpão 2" /></Field>
         <Field label="Modelo da proposta (PDF)" hint={(q.modeloProposta || 'simplificada') === 'completa' ? 'Capa, dados da empresa e do cliente, objetivo, ensaios e equipamentos, descritivo, valor por extenso e apresentação' : 'Itens, valores e as normas de referência'}>
           <select className={inputCls} value={q.modeloProposta || 'simplificada'} onChange={e => set({ modeloProposta: e.target.value as ProposalModel })}>
@@ -254,10 +258,21 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
               </select>}
         </Field>
       </div>
-      <LinesEditor lines={q.lines || []} onChange={lines => set({ lines })} />
+      <LinesEditor lines={q.lines || []} onChange={lines => {
+        // serviço do catálogo recém-incluído: a categoria dele vira a do orçamento (se ainda não houver)
+        const antes = new Set((q.lines || []).map(l => l.serviceId).filter(Boolean));
+        const novo = !q.categoria ? lines.map(l => l.serviceId && !antes.has(l.serviceId) ? active('services').find(s => s.id === l.serviceId)?.categoria : undefined).find(Boolean) : undefined;
+        set({ lines, ...(novo ? { categoria: novo } : {}) });
+      }} />
       {q.modeloProposta === 'completa' && (
         <div className="mt-1 mb-4 p-3 rounded-xl border border-blue-200 bg-blue-50/40">
-          <h4 className="font-bold text-xs text-slate-800">Proposta completa</h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-bold text-xs text-slate-800">Proposta completa</h4>
+            <label className="flex items-center gap-1.5 text-xs text-slate-700" title={host.findClient(q.clientId || '')?.logoUrl ? undefined : 'Cadastre a logo no cadastro do cliente (menu Clientes)'}>
+              <input type="checkbox" checked={!!q.exibirLogoCliente} onChange={e => set({ exibirLogoCliente: e.target.checked })} />
+              Exibir a logo do cliente{q.clientId && !host.findClient(q.clientId)?.logoUrl ? ' (cliente sem logo cadastrada)' : ''}
+            </label>
+          </div>
           <p className="text-[11px] text-slate-500 mb-2">Ensaios, equipamentos, descritivo e normas vêm dos serviços do catálogo usados nos itens. Dados da empresa, papel timbrado, fotos e "Quem somos" ficam em Configurações.</p>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
             <Field label="A/C (aos cuidados de)"><input className={inputCls} value={q.contato || ''} onChange={e => set({ contato: e.target.value })} placeholder="Ex.: Breno" /></Field>
@@ -270,30 +285,19 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
           </div>
         </div>
       )}
-      <div className="mt-1 mb-4 p-3 rounded-xl border border-slate-200 bg-slate-50">
-        <h4 className="font-bold text-xs text-slate-800">Nota fiscal (NFS-e)</h4>
-        <p className="text-[11px] text-slate-500 mb-2">Códigos usados ao emitir a NFS-e deste orçamento. {!q.nfse?.cTribNac && quoteNfseCodes({ lines: q.lines || [] }) ? 'Sugeridos pelo serviço do catálogo; altere se precisar. ' : ''}Digite um número ou uma palavra (ex.: laudo, SPDA, instalação) para buscar. Confirme com o contador.</p>
-        <NfseCodigos value={nfseCodes} onChange={c => set({ nfse: { ...nfseCodes, ...c } })} />
-      </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
         <Field label="Condições de pagamento"><textarea rows={3} className={inputCls} value={q.condicoesPagamento} onChange={e => set({ condicoesPagamento: e.target.value })} /></Field>
         <Field label="Prazo de execução"><textarea rows={3} className={inputCls} value={q.prazoExecucao} onChange={e => set({ prazoExecucao: e.target.value })} /></Field>
         <Field label="Observações"><textarea rows={3} className={inputCls} value={q.observacoes} onChange={e => set({ observacoes: e.target.value })} /></Field>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
-        <Field label="Vendedor (comissão)" hint="A comissão é calculada sobre as parcelas recebidas da obra">
-          <input className={inputCls} list="gestao-vendedores" value={q.vendedor || ''} onChange={e => set({ vendedor: e.target.value || undefined })} placeholder="Sem comissão" />
-          <datalist id="gestao-vendedores">{sellers().map(v => <option key={v} value={v} />)}</datalist>
-        </Field>
-        {q.vendedor && (
-          <Field label="% de comissão" hint={`Vazio: ${commissionPct({ vendedor: q.vendedor }, getSettings().comissao)}% (do vendedor ou padrão)`}>
-            <input type="number" step={0.1} min={0} className={inputCls} value={q.comissaoPct ?? ''} onChange={e => set({ comissaoPct: e.target.value === '' ? undefined : Number(e.target.value) })} />
-          </Field>
-        )}
-      </div>
       <PaymentFields q={q} set={set} total={docTotals(q.lines || [], q.descontoValor || 0).total} />
       <div className="mt-4"><LinesTotals lines={q.lines || []} desconto={q.descontoValor || 0} onDesconto={n => set({ descontoValor: n })} /></div>
       <PurchaseOrderSection q={q} set={set} total={docTotals(q.lines || [], q.descontoValor || 0).total} onApprove={q.status !== 'aprovado' && q.status !== 'recusado' ? () => { const s = save(); if (s) onApprove(s); } : undefined} />
+      <div className="mt-4 p-3 rounded-xl border border-slate-200 bg-slate-50">
+        <h4 className="font-bold text-xs text-slate-800">Nota fiscal (NFS-e)</h4>
+        <p className="text-[11px] text-slate-500 mb-2">Códigos usados ao emitir a NFS-e deste orçamento. {!q.nfse?.cTribNac && quoteNfseCodes({ lines: q.lines || [], categoria: q.categoria }) ? (quoteNfseCodes({ lines: [], categoria: q.categoria }) ? `Vindos da categoria "${q.categoria}" (Precificação → Categorias e NFS-e); altere se precisar. ` : 'Sugeridos pelo serviço do catálogo; altere se precisar. ') : ''}Digite um número ou uma palavra (ex.: laudo, SPDA, instalação) para buscar. Confirme com o contador.</p>
+        <NfseCodigos value={nfseCodes} onChange={c => set({ nfse: { ...nfseCodes, ...c } })} />
+      </div>
       {obra && <ObraPanel sale={obra} />}
     </Modal>
   );

@@ -470,6 +470,15 @@ export const BackupSettingsView: React.FC<{ workspaceId?: string }> = ({ workspa
           </div>
 
           <form onSubmit={handleSaveCompany} className="space-y-4 text-xs">
+            {/* Logo do cliente nos relatórios (opcional) */}
+            <label className="flex items-start gap-2.5 bg-slate-50 border border-slate-200/90 rounded-2xl p-4 cursor-pointer">
+              <input type="checkbox" className="mt-0.5" checked={!!company.clientLogoInReports} onChange={e => setCompany(prev => ({ ...prev, clientLogoInReports: e.target.checked }))} />
+              <span>
+                <span className="block font-bold text-xs text-slate-900">Exibir a logo do cliente nos relatórios</span>
+                <span className="block text-[11px] text-slate-500 mt-0.5">Laudos de ensaio, relatório consolidado, resumo de lote e laudo SPDA. Usa a logo cadastrada no cliente (menu Clientes); cliente sem logo sai como hoje. Salve para aplicar.</span>
+              </span>
+            </label>
+
             {/* Seção de Logotipo da Empresa */}
             <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 sm:p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

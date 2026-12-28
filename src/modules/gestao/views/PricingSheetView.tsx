@@ -13,7 +13,7 @@ import { clientConditionText, sheetConditionFromClient } from '../clientPayment'
 import { paymentTermText, calcSheet, dateBr, docTotals, money, sheetProfit, type SheetCalc, type SheetProfitScenario, pct, realizedTotal, round2, SHEET_STATUS_LABEL } from '../rules';
 import { go } from '../nav';
 import type { PricingSheet, PricingSheetStatus, Quote, SheetPercents, SheetRealized, SheetRefValues } from '../types';
-import { ClientSelect } from './pickers';
+import { ClientSelect, ServiceCategorySelect } from './pickers';
 import {
   Badge, btnIcon, btnPrimary, btnSecondary, btnSuccess, confirmAsk, EmptyState, inputCls, matches, Modal, MoneyInput, notify, notifyError,
   NumberInput, SearchBox, Table, tdCls, thCls, useGestaoData
@@ -50,7 +50,7 @@ export const PricingSheetList: React.FC = () => {
             return (
               <tr key={s.id} className="hover:bg-slate-50">
                 <td className={`${tdCls} font-bold`}>{s.numero}{s.quoteId && <div className="text-[10px] font-normal text-blue-600">{quoteNo(s.quoteId)}</div>}</td>
-                <td className={tdCls}><div className="font-semibold text-slate-900">{clientName(s.clientId)}</div><div className="text-slate-500 line-clamp-1">{s.descricao}</div></td>
+                <td className={tdCls}><div className="font-semibold text-slate-900">{clientName(s.clientId)}</div><div className="text-slate-500 line-clamp-1">{s.descricao}</div>{s.categoria && <div className="text-[11px] text-sky-700 font-semibold">{s.categoria}</div>}</td>
                 <td className={tdCls}>{dateBr(s.data)}</td>
                 <td className={`${tdCls} text-right`}>{money(c.subtotal)}</td>
                 <td className={`${tdCls} text-right`}>{money(c.totalNota)}</td>
@@ -191,7 +191,8 @@ export const SheetEditor: React.FC<{ initial: Partial<PricingSheet>; onClose: ()
         <label className="md:col-span-2"><Lbl>Cond. PG</Lbl><input className={inputCls} value={s.condPagamento} onChange={e => set({ condPagamento: e.target.value })} /></label>
         <label className="md:col-span-3"><Lbl>Responsável</Lbl><input className={inputCls} value={s.responsavel} placeholder={client?.responsavel} onChange={e => set({ responsavel: e.target.value })} /></label>
         <label className="md:col-span-3"><Lbl>E-mail</Lbl><input className={inputCls} value={s.email} placeholder={client?.email} onChange={e => set({ email: e.target.value })} /></label>
-        <label className="md:col-span-6"><Lbl>Descrição</Lbl><textarea rows={2} className={inputCls} value={s.descricao} onChange={e => set({ descricao: e.target.value })} placeholder="Serviço a executar (vai para o orçamento)" /></label>
+        <label className="md:col-span-3"><Lbl>Categoria do serviço</Lbl><ServiceCategorySelect value={s.categoria} onChange={v => set({ categoria: v })} /></label>
+        <label className="md:col-span-9"><Lbl>Descrição</Lbl><textarea rows={2} className={inputCls} value={s.descricao} onChange={e => set({ descricao: e.target.value })} placeholder="Serviço a executar (vai para o orçamento)" /></label>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-4">

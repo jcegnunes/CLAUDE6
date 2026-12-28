@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { ConsolidatedReport, TestRecord, CompanyLabInfo } from '../types';
 import { formatDateBR } from '../utils/dateUtils';
 import { DielectricStorageService } from './syncEngine';
+import { drawLogoFit, reportClientLogo } from './clientLogo';
 import { renderLaudoToDoc, loadImageAsDataUrl } from './pdfGenerator';
 import { saveDocLocally } from '../utils/nativeFileSaver';
 import { ValidationPortalService } from './validationPortalService';
@@ -218,13 +219,18 @@ export async function exportConsolidatedReportPDF(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.text('1. DADOS DO CLIENTE / SOLICITANTE', margin + 10, y + 4.5);
+  const clientLogo = reportClientLogo(report.clientId, report.clientName);
+  if (clientLogo) drawLogoFit(doc, clientLogo, margin + contentWidth - 6 - 34, y + 8, 30, 27);
+  // com logo, os textos longos param antes dela
+  const cliMax = clientLogo ? contentWidth - 12 - 29 - 36 : contentWidth;
+  const fit = (t: string) => (doc.splitTextToSize(t, cliMax) as string[])[0] || '';
 
   doc.setTextColor(textDark[0], textDark[1], textDark[2]);
   doc.setFontSize(7.5);
   doc.setFont('helvetica', 'bold');
   doc.text('RAZÃO SOCIAL:', margin + 10, y + 12);
   doc.setFont('helvetica', 'normal');
-  doc.text(report.clientName, margin + 35, y + 12);
+  doc.text(fit(report.clientName), margin + 35, y + 12);
 
   doc.setFont('helvetica', 'bold');
   doc.text('CNPJ:', margin + 10, y + 18);
@@ -234,12 +240,12 @@ export async function exportConsolidatedReportPDF(
   doc.setFont('helvetica', 'bold');
   doc.text('ENDEREÇO:', margin + 10, y + 24);
   doc.setFont('helvetica', 'normal');
-  doc.text(report.clientAddress || 'Endereço registrado na Ordem de Serviço', margin + 35, y + 24);
+  doc.text(fit(report.clientAddress || 'Endereço registrado na Ordem de Serviço'), margin + 35, y + 24);
 
   doc.setFont('helvetica', 'bold');
   doc.text('CONTATO / RESP.:', margin + 10, y + 30);
   doc.setFont('helvetica', 'normal');
-  doc.text(report.clientContact || 'Departamento de Segurança do Trabalho / SESMT', margin + 35, y + 30);
+  doc.text(fit(report.clientContact || 'Departamento de Segurança do Trabalho / SESMT'), margin + 35, y + 30);
 
   // Summary Metrics Box
   y += 42;

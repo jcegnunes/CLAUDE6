@@ -13,6 +13,7 @@ import { gunzipB64 } from '../../../../supabase/functions/_shared/nfse/xmldsig.t
 import { batch } from '../store';
 import { active, applyQuoteNfse, getCollection, getSettings, host, quoteNfseCodes, removeRecord, upsertRecord } from '../repository';
 import { docTotals, round2, todayIso } from '../rules';
+import { findCategory } from '../serviceCategories';
 import { invoiceLabel, saveInvoice } from '../conciliacao/repo';
 import type { GClient, GestaoSettings, Invoice, NfseNote, NfseServico, NfseSettings, Quote } from '../types';
 
@@ -218,16 +219,25 @@ export function validateDraft(d: EmissionDraft, s: GestaoSettings = getSettings(
 }
 
 /** Rascunho a partir de uma parcela a receber, de uma obra ou só do cliente. */
-export function draftFor(opts: { client?: GClient; saleId?: string; entryId?: string; valor?: number; descricao?: string }, s: GestaoSettings = getSettings()): EmissionDraft {
+/** Categoria da obra (ou do orçamento que a gerou). */
+export function saleCategoria(saleId?: string): string | undefined {
+  if (!saleId) return undefined;
+  return active('sales').find(x => x.id === saleId)?.categoria || active('quotes').find(q => q.saleId === saleId)?.categoria;
+}
+
+export function draftFor(opts: { client?: GClient; saleId?: string; entryId?: string; valor?: number; descricao?: string; categoria?: string }, s: GestaoSettings = getSettings()): EmissionDraft {
   const n = nfseSettings(s);
-  const serv = n.servicos[0];
+  // categoria com dados fiscais (da obra/orçamento) manda nos códigos, no texto e no ISS
+  const cat = findCategory(opts.categoria ?? saleCategoria(opts.saleId), s);
+  const catNfse = cat?.nfse?.cTribNac ? cat.nfse : undefined;
+  const serv = catNfse ? undefined : n.servicos[0];
   const c = opts.client;
   return {
     clientId: c?.id, saleId: opts.saleId, entryId: opts.entryId, dCompet: todayIso(),
     tomador: { doc: onlyDigits(c?.documento), nome: c?.razaoSocial || c?.nomeFantasia || '', email: c?.email, fone: c?.telefone },
-    cLocPrestacao: n.cLocEmi, servicoId: serv?.id, ...servicoCodes(serv),
-    descricao: [serv?.descricao, opts.descricao].filter(Boolean).join('\n'), infoCompl: n.infoPadrao || '',
-    valorServico: round2(opts.valor || 0), desconto: 0, issRetido: false, pAliq: n.issAliq,
+    cLocPrestacao: n.cLocEmi, servicoId: serv?.id, ...(catNfse ? servicoCodes({ id: '', nome: '', descricao: '', ...catNfse }) : servicoCodes(serv)),
+    descricao: [cat?.descricaoNota || serv?.descricao, opts.descricao].filter(Boolean).join('\n'), infoCompl: n.infoPadrao || '',
+    valorServico: round2(opts.valor || 0), desconto: 0, issRetido: !!cat?.issRetido, pAliq: cat?.issAliq || n.issAliq,
     informarIbsCbs: n.ibsCbsInformar !== false
   };
 }
@@ -254,8 +264,9 @@ const qtdBr = (n: number) => (Number(n) || 0).toLocaleString('pt-BR', { maximumF
 export function draftForQuote(q: Quote, client: GClient | undefined = host.findClient(q.clientId), s: GestaoSettings = getSettings()): EmissionDraft {
   const n = nfseSettings(s);
   const t = docTotals(q.lines, q.descontoValor);
-  // 1º: códigos informados no orçamento; 2º: os do serviço (Precificação) de maior valor; senão o catálogo da NFS-e
+  // 1º: códigos informados no orçamento; 2º: os da categoria; 3º: os do serviço (Precificação) de maior valor; senão o catálogo da NFS-e
   const cad = quoteNfseCodes(q);
+  const cat = findCategory(q.categoria, s);
   const texto = [q.titulo, ...q.lines.map(l => l.descricao)].join(' ');
   const serv = cad ? undefined : servicoParaTexto(texto, n.servicos);
   // texto do catálogo só entra se o serviço foi citado no orçamento (senão descreveria outro serviço)
@@ -263,13 +274,13 @@ export function draftForQuote(q: Quote, client: GClient | undefined = host.findC
   const citado = palavras.length > 0 && palavras.every(w => semAcento(texto).includes(w));
   const codes = cad ? servicoCodes({ id: '', nome: '', descricao: '', ...cad }) : servicoCodes(serv);
   const itens = q.lines.map(l => `- ${qtdBr(l.quantidade)} ${l.unidade || 'un'} ${l.descricao}`);
-  const base = draftFor({ client, saleId: q.saleId }, s);
+  const base = draftFor({ client, saleId: q.saleId, categoria: q.categoria || '' }, s);
   const refs = [`Orçamento ${q.numero}`, q.pedido?.numero && `Pedido de compra ${q.pedido.numero}`, q.pedido?.referencias].filter(Boolean).join(' · ');
   return {
     ...base,
     quoteId: q.id,
     servicoId: serv?.id, ...codes,
-    descricao: [citado ? serv?.descricao : '', q.titulo, ...itens].filter(Boolean).join('\n'),
+    descricao: [cat?.descricaoNota || (citado ? serv?.descricao : ''), q.titulo, ...itens].filter(Boolean).join('\n'),
     infoCompl: [refs, n.infoPadrao].filter(Boolean).join('\n'),
     // valor bruto dos itens; o desconto do orçamento vai como desconto incondicionado
     valorServico: t.subtotal, desconto: t.desconto

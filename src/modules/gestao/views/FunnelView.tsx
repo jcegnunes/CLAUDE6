@@ -8,8 +8,9 @@ import {
   FUNNEL_COLOR, FUNNEL_LABEL, FUNNEL_OPEN, FUNNEL_STATUSES, funnelByStatus, oppMainQuote, oppStatus, type FunnelStatus
 } from '../crm';
 import { bloqueado, mudarStatus } from './quoteStatusActions';
-import { openQuote } from '../nav';
-import { dateBr, docTotals, money, QUOTE_STATUS_LABEL, SERVICE_CATEGORIES, todayIso } from '../rules';
+import { openNewQuote, openQuote } from '../nav';
+import { dateBr, docTotals, money, QUOTE_STATUS_LABEL, todayIso } from '../rules';
+import { categoryNames } from '../serviceCategories';
 import type { LeadOrigin, Opportunity, OpportunityStage } from '../types';
 import { ActivityPanel, TaskDue } from './crmShared';
 import { ClientSelect } from './pickers';
@@ -96,7 +97,10 @@ export const FunnelView: React.FC = () => {
   return (
     <div>
       <PageHeader title="Funil comercial" subtitle="As mesmas etapas do status do orçamento. Arraste o cartão para mudar o status do orçamento."
-        actions={<button type="button" className={btnPrimary} onClick={() => setEditing(newOpportunityDraft())}><Plus className="w-4 h-4" /> Nova oportunidade</button>} />
+        actions={<>
+          <button type="button" className={btnSecondary} onClick={() => setEditing(newOpportunityDraft())} title="Registra a visita técnica / oportunidade antes do orçamento"><CalendarClock className="w-4 h-4" /> Visita técnica</button>
+          <button type="button" className={btnPrimary} onClick={openNewQuote} title="Abre um orçamento novo; ao salvar, ele entra no funil"><FilePlus2 className="w-4 h-4" /> Novo orçamento</button>
+        </>} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
         <StatCard label="Em negociação" value={money(tot(['sem_orcamento', 'aguardando_aprovacao']).valor)}
@@ -201,7 +205,7 @@ export const OpportunityEditor: React.FC<{ initial: Partial<Opportunity>; onClos
   };
 
   return (
-    <Modal size="xl" title={o.numero ? `Oportunidade ${o.numero}` : 'Nova oportunidade'} onClose={onClose}
+    <Modal size="xl" title={o.numero ? `Oportunidade ${o.numero}` : 'Visita técnica'} onClose={onClose}
       footer={<>
         {o.id && <button type="button" className={`${btnSecondary} mr-auto text-red-700`} onClick={async () => {
           if (await confirmAsk(`Excluir a oportunidade "${o.titulo}"?`, { detail: 'Os orçamentos continuam; só saem do funil. Tarefas em aberto dela são excluídas.', danger: true, okLabel: 'Excluir' })) { deleteOpportunity(o as Opportunity); onClose(); }
@@ -244,7 +248,7 @@ export const OpportunityEditor: React.FC<{ initial: Partial<Opportunity>; onClos
             <Field label="Categoria do serviço">
               <select className={inputCls} value={o.categoria || ''} onChange={e => set({ categoria: e.target.value || undefined })}>
                 <option value="">—</option>
-                {SERVICE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                {[...categoryNames(), ...(o.categoria && !categoryNames().includes(o.categoria) ? [o.categoria] : [])].map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </Field>
             <Field label="Responsável"><input className={inputCls} value={o.responsavel || ''} onChange={e => set({ responsavel: e.target.value })} /></Field>

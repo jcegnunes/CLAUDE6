@@ -21,6 +21,8 @@ export interface BaseRecord {
 /** Cliente local (na integração, vem do cadastro de Clientes da plataforma). */
 export interface GClient extends BaseRecord {
   tipo: 'PJ' | 'PF';
+  /** logo do cliente (do cadastro da plataforma) */
+  logoUrl?: string;
   razaoSocial: string;
   nomeFantasia: string;
   documento: string; // CNPJ ou CPF
@@ -128,7 +130,7 @@ export interface ServiceInstrument {
 }
 
 /** Imagens da proposta completa (registros próprios para não pesar nas configurações). */
-export type ProposalAssetKind = 'timbrado' | 'portfolio' | 'cliente';
+export type ProposalAssetKind = 'timbrado' | 'portfolio' | 'cliente' | 'logo';
 export interface ProposalAsset extends BaseRecord {
   tipo: ProposalAssetKind;
   /** JPEG/PNG reduzido em data URL */
@@ -151,9 +153,27 @@ export interface ProposalSettings {
   quemSomos?: string;
   /** frase padrão ao fim do objetivo */
   objetivoPadrao?: string;
+  /** rodapé da proposta simplificada */
+  site?: string;
+  instagram?: string;
 }
 
 export interface ServiceNfseCodes { cTribNac: string; cNBS?: string; cIndOp?: string; cstIbsCbs?: string; cClassTrib?: string }
+
+/** Categoria de serviço (cadastro em Precificação → Categorias), com os dados da NFS-e. */
+export interface ServiceCategory {
+  id: string;
+  nome: string;
+  ativo?: boolean;
+  /** códigos da NFS-e das notas desta categoria */
+  nfse?: ServiceNfseCodes;
+  /** texto padrão da discriminação do serviço na nota */
+  descricaoNota?: string;
+  /** o tomador costuma reter o ISS nesta categoria */
+  issRetido?: boolean;
+  /** alíquota do ISS (%) quando retido */
+  issAliq?: number;
+}
 
 export interface FinanceAccount extends BaseRecord {
   nome: string; // Caixa, Banco X...
@@ -239,6 +259,8 @@ export interface Quote extends BaseRecord {
   numero: string;
   clientId: string;
   titulo: string;
+  /** categoria do serviço (Manutenção em Subestação, SPDA e Aterramento...) */
+  categoria?: string;
   dataEmissao: string;
   validadeDias: number;
   lines: QuoteLine[];
@@ -253,8 +275,12 @@ export interface Quote extends BaseRecord {
   pagamento?: PaymentTerm;
   /** conta cujos dados bancários aparecem na proposta */
   contaBancariaId?: string;
+  /** não mostrar os dados bancários na proposta */
+  ocultarDadosBancarios?: boolean;
   /** modelo do PDF da proposta (padrão: simplificada) */
   modeloProposta?: ProposalModel;
+  /** proposta completa: mostrar a logo do cliente (do cadastro) nos dados do cliente */
+  exibirLogoCliente?: boolean;
   /** aos cuidados de (contato do cliente) */
   contato?: string;
   /** objetivo da proposta completa (vazio: escopo dos serviços do catálogo) */
@@ -285,6 +311,8 @@ export interface Sale extends BaseRecord {
   clientId: string;
   quoteId?: string;
   titulo: string;
+  /** categoria do serviço (vem do orçamento) */
+  categoria?: string;
   dataVenda: string;
   lines: QuoteLine[];
   descontoValor: number;
@@ -419,6 +447,8 @@ export interface GestaoSettings {
   nfse?: NfseSettings;
   /** textos da proposta completa */
   proposta?: ProposalSettings;
+  /** categorias de serviço (vazio = lista padrão) */
+  categoriasServico?: ServiceCategory[];
   updatedAt: string;
 }
 
@@ -587,6 +617,8 @@ export interface PricingSheet extends BaseRecord {
   responsavel: string;
   email: string;
   descricao: string;
+  /** categoria do serviço (vai para o orçamento) */
+  categoria?: string;
   // Locação de Homem Hora - HH
   dias: number;
   ajudantes: number;

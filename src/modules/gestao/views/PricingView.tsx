@@ -2,11 +2,13 @@
 import React, { useState } from 'react';
 import { Calculator, Pencil, Plus, Trash2, Wand2 } from 'lucide-react';
 import { PricingSheetList } from './PricingSheetView';
+import { ServiceCategoriesView } from './ServiceCategoriesView';
+import { categoryNames } from '../serviceCategories';
 import { NfseCodigos } from './NfseCodigos';
 import { CapaPicker, ServiceInstruments } from './ServiceInstruments';
 import { active, getSettings, removeRecord, saveService } from '../repository';
 import {
-  breakdown, costByKind, costItemTotal, directCost, EXPENSE_KIND_LABEL, markupFactor, money, newId, linhasDeTexto, normasDeTexto, pct, SERVICE_CATEGORIES, suggestedPrice, totalPct
+  breakdown, costByKind, costItemTotal, directCost, EXPENSE_KIND_LABEL, markupFactor, money, newId, linhasDeTexto, normasDeTexto, pct, suggestedPrice, totalPct
 } from '../rules';
 import type { CostItem, ExpenseKind, PricingParams, ServiceItem } from '../types';
 import {
@@ -121,7 +123,7 @@ export const ServiceEditor: React.FC<{ initial: Partial<ServiceItem>; onClose: (
         <Field label="Categoria">
           <select className={inputCls} value={s.categoria || ''} onChange={e => set({ categoria: e.target.value || undefined })}>
             <option value="">Sem categoria</option>
-            {[...SERVICE_CATEGORIES, ...(s.categoria && !(SERVICE_CATEGORIES as readonly string[]).includes(s.categoria) ? [s.categoria] : [])].map(c => <option key={c} value={c}>{c}</option>)}
+            {[...categoryNames(), ...(s.categoria && !categoryNames().includes(s.categoria) ? [s.categoria] : [])].map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         </Field>
         <Field label="Descrição (vai para o orçamento)" className="md:col-span-3"><input className={inputCls} value={s.descricao} onChange={e => set({ descricao: e.target.value })} /></Field>
@@ -251,16 +253,16 @@ export const ServiceEditor: React.FC<{ initial: Partial<ServiceItem>; onClose: (
 
 /** Precificação: fichas no modelo da planilha JVM (principal) e catálogo de serviços. */
 export const PricingView: React.FC = () => {
-  const [tab, setTab] = useState<'fichas' | 'catalogo'>('fichas');
+  const [tab, setTab] = useState<'fichas' | 'catalogo' | 'categorias'>('fichas');
   return (
     <div>
       <PageHeader title="Precificação de serviços" subtitle="Mesmo modelo da planilha de precificação JVM: homem-hora, valores de referência, custos, materiais, imposto, margem e valor da proposta." />
       <div className="flex gap-1 mb-4 border-b border-slate-200">
-        {([['fichas', 'Precificações (planilha)'], ['catalogo', 'Catálogo de serviços']] as const).map(([k, l]) => (
+        {([['fichas', 'Precificações (planilha)'], ['catalogo', 'Catálogo de serviços'], ['categorias', 'Categorias e NFS-e']] as const).map(([k, l]) => (
           <button key={k} type="button" onClick={() => setTab(k)} className={`px-3 py-2 text-xs font-semibold border-b-2 -mb-px ${tab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
         ))}
       </div>
-      {tab === 'fichas' ? <PricingSheetList /> : <CatalogView />}
+      {tab === 'fichas' ? <PricingSheetList /> : tab === 'catalogo' ? <CatalogView /> : <ServiceCategoriesView />}
     </div>
   );
 };
