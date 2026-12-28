@@ -17,7 +17,7 @@ const MODULES = fs.readdirSync(path.join(HERE, '..', 'modules')).filter(f => f.e
   .map(f => fs.readFileSync(path.join(HERE, '..', 'modules', f), 'utf8')).join('\n');
 
 const STUBS = `
-CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
 CREATE SCHEMA extensions; CREATE SCHEMA auth; CREATE SCHEMA storage;
