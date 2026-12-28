@@ -342,3 +342,9 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
   - Ficou um único campo "Dados bancários na proposta", junto da forma de pagamento (em PaymentFields). As opções são Padrão, uma conta específica ou Não mostrar.
   - O campo "Vendedor (comissão)" saiu do formulário. Os dados de comissão já gravados continuam.
   - O bloco "Nota fiscal (NFS-e)" foi para o fim do formulário.
+
+## Clientes em ordem alfabética em todos os módulos (2026-12-29)
+
+- `DielectricStorageService.getClients` passou a devolver os clientes ordenados pelo nome fantasia (ou, sem ele, pela razão social). A ordem ignora maiúsculas e acentos, compara os números dentro do nome pelo valor, e usa `localeCompare` em pt-BR.
+- Como todas as listas e seletores de clientes (Ensaios, SPDA, Treinamentos e Gestão) leem dessa função, todos ficam em ordem alfabética.
+- Teste: `services/__tests__/clientSort.test.ts`.

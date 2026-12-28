@@ -80,7 +80,7 @@ export const host: GestaoHost = {
   },
   clients: () => DielectricStorageService.getClients(companyId() || undefined, GESTAO_CLIENT_MODULE)
     .map(toGClient)
-    .sort((a, b) => nameOf(a).localeCompare(nameOf(b))),
+    .sort((a, b) => nameOf(a).trim().localeCompare(nameOf(b).trim(), 'pt-BR', { sensitivity: 'base', numeric: true })),
   findClient: id => { const c = findPlatform(id); return c ? toGClient(c) : undefined; },
   saveClient: c => {
     let prev = c.id ? findPlatform(c.id) : undefined;

@@ -861,6 +861,12 @@ export class DielectricStorageService {
   }
 
   // Clients
+  /** Ordem alfabética dos clientes (nome fantasia, senão razão social), sem diferenciar maiúsculas e acentos. */
+  static sortClients(list: Client[]): Client[] {
+    const nome = (c: Client) => (c.nomeFantasia || c.razaoSocial || '').trim();
+    return list.sort((a, b) => nome(a).localeCompare(nome(b), 'pt-BR', { sensitivity: 'base', numeric: true }));
+  }
+
   static getClients(companyId?: string, moduleId?: string): Client[] {
     const allClients = getLocal<Client[]>(STORAGE_KEYS.CLIENTS, INITIAL_CLIENTS).filter(c => !c.deletedAt);
     const targetCompId = companyId !== undefined ? companyId : this.getActiveCompany().id;
@@ -868,9 +874,9 @@ export class DielectricStorageService {
     // Cada cliente é atribuído a um módulo na tela de cadastro; os antigos sem marca aparecem em todos.
     const byModule = (c: Client) => !moduleId || !c.module || c.module === moduleId;
     if (targetCompId === 'ALL') {
-      return allClients.filter(byModule);
+      return this.sortClients(allClients.filter(byModule));
     }
-    return allClients.filter(c => (c.companyId || 'comp-jvm') === targetCompId && byModule(c));
+    return this.sortClients(allClients.filter(c => (c.companyId || 'comp-jvm') === targetCompId && byModule(c)));
   }
 
   static saveClient(client: Client): Client {
