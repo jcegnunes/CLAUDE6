@@ -348,3 +348,46 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
 - `DielectricStorageService.getClients` passou a devolver os clientes ordenados pelo nome fantasia (ou, sem ele, pela razão social). A ordem ignora maiúsculas e acentos, compara os números dentro do nome pelo valor, e usa `localeCompare` em pt-BR.
 - Como todas as listas e seletores de clientes (Ensaios, SPDA, Treinamentos e Gestão) leem dessa função, todos ficam em ordem alfabética.
 - Teste: `services/__tests__/clientSort.test.ts`.
+
+## Conciliação — selecionar, editar e excluir lançamentos do extrato (2026-12-29)
+
+- **Seleção:** caixa de seleção em cada lançamento. O cabeçalho seleciona todos do filtro atual. A barra mostra a quantidade e o total, com os botões Editar, Ignorar, Excluir e Limpar seleção.
+- **Editar:** cada linha tem os botões Editar e Excluir.
+  - Um lançamento: data, conta, descrição, tipo (entrada ou saída) e valor.
+  - Vários: mover de conta e/ou trocar a descrição.
+- **Conciliação:** mudar data, valor ou conta de um lançamento conciliado desfaz a conciliação (estorna a baixa), sempre com confirmação. Editar só a descrição mantém a conciliação.
+- **Excluir:** exclusão lógica. Os conciliados têm a conciliação desfeita antes. Reimportar o mesmo extrato traz o lançamento de volta.
+- **Código:** `updateBankTxs`, `deleteBankTxs` e `patchUndoesReconcile` em conciliacao/repo.ts. Teste: `__tests__/bankTxEdit.test.ts`.
+
+## Conciliação — ações em "Quem já pagou" (2026-12-29)
+
+- A tabela ganhou a coluna **Ações**:
+  - **Abrir o orçamento:** abre o orçamento da obra para editar.
+  - **Ver as notas:** aparece nas linhas "Notas sem orçamento" e vai para a aba Notas fiscais, onde a nota pode ser excluída ou ligada a um orçamento.
+  - **Editar o cadastro do cliente:** abre o menu Clientes.
+  - **Cancelar a obra:** pede confirmação antes.
+- `cancelSale` (repository.ts) marca a obra como cancelada e cancela as parcelas a receber que ainda estão em aberto. As já recebidas ficam como estão. Teste: `__tests__/cancelSale.test.ts`.
+
+## Gestão — Operacional, Pessoas (RH) e Comissões ocultos por enquanto (2026-12-29)
+
+- `GESTAO_TELAS_OCULTAS` em `modules/gestao/index.ts` tira estas telas do menu:
+  - Obras, Compras, Estoque e Frota;
+  - Funcionários e Folha;
+  - Comissões.
+- Os grupos Operacional e Pessoas (RH) ficam vazios e não aparecem. Os dados e as telas continuam no sistema; para voltar a mostrar, basta tirar o id da lista.
+- Contratos de manutenção também ficou oculto (`gestao_contratos` em `GESTAO_TELAS_OCULTAS`).
+- Nomes: "NFS-e" virou "Emissor NFS-e" (no menu e no título da tela). "Painel" virou "Dashboard" (no menu e no título; antes "Painel administrativo").
+
+## Catálogo de serviços e categorias movidos para Cadastros (2026-12-29)
+
+- **Precificação:** ficou só com as precificações (planilha).
+- **Cadastros:** ganhou as abas "Catálogo de serviços" (a primeira, que abre por padrão) e "Categorias de serviço e NFS-e". A antiga aba "Categorias" de Cadastros virou "Categorias financeiras", para não confundir.
+- Textos de ajuda que apontavam para Precificação → Catálogo/Categorias foram atualizados.
+
+## Cadastros dentro de Parâmetros da Gestão (2026-12-29)
+
+- O menu "Cadastros" saiu (`gestao_cadastros` em `GESTAO_TELAS_OCULTAS`).
+- **Parâmetros da Gestão** agora tem abas: "Configurações gerais" (o que já havia), seguida das abas de Cadastros: Catálogo de serviços, Categorias de serviço e NFS-e, Profissionais (diaristas), Fornecedores, Contas / caixa e Categorias financeiras.
+- `RegistersView` ganhou `embedded`, que mostra só o conteúdo da aba. `openParametros(tab)` abre Parâmetros já numa aba: o card "Saldo em contas" do Dashboard abre em Contas / caixa, e o link do DRE abre em Categorias financeiras.
+- Textos de ajuda "Cadastros → …" viraram "Parâmetros da Gestão → …".
+- Atenção: Parâmetros da Gestão é só para o perfil admin, então usuários "administrativo" deixam de ver esses cadastros. (Diaristas continuam acessíveis pelo botão em Diárias de mão de obra.)

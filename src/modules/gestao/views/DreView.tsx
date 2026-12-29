@@ -6,6 +6,7 @@ import { buildDre, DRE_GROUP_LABEL, money, monthLabel, pct, round2, todayIso, ty
 import type { DreGroup } from '../types';
 import { btnIcon, btnSecondary, cardCls, PageHeader, StatCard, useGestaoData } from './ui';
 import { go } from '../nav';
+import { openParametros } from './SettingsView';
 import { SimplesCard } from './SimplesCard';
 
 type Regime = 'caixa' | 'competencia';
@@ -144,7 +145,7 @@ export const DreView: React.FC = () => {
       <div className="mt-3 space-y-1 text-[11px] text-slate-500">
         <p className="flex items-start gap-1.5"><Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
           <span><b>Caixa</b>: só o que foi pago/recebido, na data da baixa. <b>Competência</b>: tudo o que foi lançado para o mês (pago ou não), bom para ver o mês "fechado" antes de receber.
-          Cada categoria entra numa linha do DRE; para mudar, edite a categoria em <button type="button" className="text-blue-600 font-semibold" onClick={() => go('gestao_cadastros')}>Cadastros → Categorias</button>.</span></p>
+          Cada categoria entra numa linha do DRE; para mudar, edite a categoria em <button type="button" className="text-blue-600 font-semibold" onClick={() => openParametros('categorias')}>Parâmetros da Gestão → Categorias financeiras</button>.</span></p>
         {retencoes.some(v => v > 0) && <p>* As retenções ficam fora do resultado porque a receita é lançada pelo valor líquido da nota. Use o número para conferir com o contador.</p>}
         {semCategoria > 0 && <p className="text-amber-700 font-semibold">{semCategoria} lançamento(s) sem categoria neste ano entram como "Sem categoria". Categorize em Contas a pagar/receber para o DRE ficar certo.</p>}
       </div>

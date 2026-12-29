@@ -64,7 +64,7 @@ export const PaymentFields: React.FC<{ q: Partial<Quote>; set: (p: Partial<Quote
         <p className="text-[11px] text-slate-600 mt-1.5">{t ? <>Na proposta: <b>{paymentTermText(t, total)}</b></> : 'Sem forma definida: a proposta mostra só o texto de condições de pagamento.'}</p>
       </div>
       <div>
-        <Field label="Dados bancários na proposta" hint={contas.length ? undefined : 'Cadastre banco, agência, conta ou PIX em Cadastros → Contas / caixa.'}>
+        <Field label="Dados bancários na proposta" hint={contas.length ? undefined : 'Cadastre banco, agência, conta ou PIX em Parâmetros da Gestão → Contas / caixa.'}>
           <select className={inputCls} value={valorConta} onChange={e => {
             const v = e.target.value;
             set(v === '__ocultar__' ? { ocultarDadosBancarios: true } : { ocultarDadosBancarios: undefined, contaBancariaId: v || undefined });

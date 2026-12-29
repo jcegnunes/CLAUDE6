@@ -6,6 +6,7 @@ import {
   addDays, cashFlowByMonth, dailyLogTotal, dateBr, docTotals, entrySituation, financeSummary, money, monthLabel, monthRange, quoteSituation, todayIso
 } from '../rules';
 import { go } from '../nav';
+import { openParametros } from './SettingsView';
 import { funnelSummary, openTasks, proposalFollowUps, taskBucket } from '../crm';
 import { Badge, cardCls, PageHeader, StatCard, tdCls, useGestaoData } from './ui';
 
@@ -36,11 +37,11 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div>
-      <PageHeader title="Painel administrativo" subtitle="Visão geral de orçamentos, obras, contas e mão de obra."
+      <PageHeader title="Dashboard" subtitle="Visão geral de orçamentos, obras, contas e mão de obra."
         actions={<input type="month" value={month} onChange={e => setMonth(e.target.value || today.slice(0, 7))} className="p-2 border border-slate-300 rounded-xl bg-white text-xs" />} />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <StatCard label="Saldo em contas" value={money(saldoContas)} tone={saldoContas < 0 ? 'red' : 'slate'} icon={Landmark} onClick={() => go('gestao_cadastros')} />
+        <StatCard label="Saldo em contas" value={money(saldoContas)} tone={saldoContas < 0 ? 'red' : 'slate'} icon={Landmark} onClick={() => openParametros('contas')} />
         <StatCard label="A receber (aberto)" value={money(s.receberAberto)} hint={s.receberVencido ? `${money(s.receberVencido)} vencido` : 'nada vencido'} tone="blue" icon={ArrowUpCircle} onClick={() => go('gestao_receber')} />
         <StatCard label="A pagar (aberto)" value={money(s.pagarAberto)} hint={s.pagarVencido ? `${money(s.pagarVencido)} vencido` : 'nada vencido'} tone="red" icon={ArrowDownCircle} onClick={() => go('gestao_pagar')} />
         <StatCard label={`Resultado ${monthLabel(month)}`} value={money(s.recebidoPeriodo - s.pagoPeriodo)} hint={`entrou ${money(s.recebidoPeriodo)} · saiu ${money(s.pagoPeriodo)}`} tone={s.recebidoPeriodo - s.pagoPeriodo < 0 ? 'red' : 'green'} />

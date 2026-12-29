@@ -9,6 +9,8 @@ import { NfseSettingsCard } from './NfseSettingsCard';
 import { ProposalSettingsCard } from './ProposalSettingsCard';
 import { ErpSettingsCard } from './ErpSettingsCard';
 import { RhSettingsCard } from './RhSettingsCard';
+import { REGISTER_TABS, RegistersView, type RegisterTab } from './RegistersView';
+import { go } from '../nav';
 
 const SHEET_REF_LABELS: Array<[keyof SheetRefValues, string]> = [
   ['diariaAjudante', 'Diária ajudante'], ['diariaEngenharia', 'Diária engenharia'], ['refeicao', 'Refeição'], ['passagem', 'Passagem ida e volta'],
@@ -19,7 +21,27 @@ const SHEET_PCT_LABELS: Array<[keyof SheetPercents, string]> = [
 ];
 import { btnDanger, btnPrimary, btnSecondary, cardCls, confirmAsk, Field, inputCls, MoneyInput, notify, notifyError, NumberInput, PageHeader } from './ui';
 
+type ParamTab = 'parametros' | RegisterTab;
+let abaPendente: ParamTab | null = null;
+/** Abre Parâmetros da Gestão já numa aba (ex.: 'contas', 'categorias'). */
+export const openParametros = (tab: ParamTab) => { abaPendente = tab; go('gestao_config'); };
+
+/** Parâmetros da Gestão: configurações gerais + os cadastros (catálogo, categorias, diaristas, fornecedores, contas). */
 export const SettingsView: React.FC = () => {
+  const [tab, setTab] = useState<ParamTab>(() => { const t = abaPendente || 'parametros'; abaPendente = null; return t; });
+  return (
+    <div>
+      <div className="flex flex-wrap gap-1 mb-4 border-b border-slate-200">
+        {([['parametros', 'Configurações gerais'], ...REGISTER_TABS] as Array<[ParamTab, string]>).map(([k, l]) => (
+          <button key={k} type="button" onClick={() => setTab(k)} className={`px-3 py-2 text-xs font-semibold border-b-2 -mb-px ${tab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
+        ))}
+      </div>
+      {tab === 'parametros' ? <ParametrosPanel /> : <RegistersView key={tab} embedded={tab} />}
+    </div>
+  );
+};
+
+const ParametrosPanel: React.FC = () => {
   const [s, setS] = useState<GestaoSettings>(getSettings());
   const fileRef = useRef<HTMLInputElement>(null);
   const setEmp = (p: Partial<GestaoSettings['empresa']>) => setS(prev => ({ ...prev, empresa: { ...prev.empresa, ...p } }));

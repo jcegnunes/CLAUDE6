@@ -160,7 +160,7 @@ export interface ProposalSettings {
 
 export interface ServiceNfseCodes { cTribNac: string; cNBS?: string; cIndOp?: string; cstIbsCbs?: string; cClassTrib?: string }
 
-/** Categoria de serviço (cadastro em Precificação → Categorias), com os dados da NFS-e. */
+/** Categoria de serviço (cadastro em Parâmetros da Gestão → Categorias de serviço e NFS-e), com os dados da NFS-e. */
 export interface ServiceCategory {
   id: string;
   nome: string;

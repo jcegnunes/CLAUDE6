@@ -20,7 +20,7 @@ const newService = (): Partial<ServiceItem> => ({
   nome: '', descricao: '', unidade: 'serviço', costItems: [], params: { ...getSettings().defaultParams }, precoVenda: 0, ativo: true
 });
 
-const CatalogView: React.FC = () => {
+export const CatalogView: React.FC = () => {
   useGestaoData();
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Partial<ServiceItem> | null>(null);
@@ -251,18 +251,10 @@ export const ServiceEditor: React.FC<{ initial: Partial<ServiceItem>; onClose: (
   );
 };
 
-/** Precificação: fichas no modelo da planilha JVM (principal) e catálogo de serviços. */
-export const PricingView: React.FC = () => {
-  const [tab, setTab] = useState<'fichas' | 'catalogo' | 'categorias'>('fichas');
-  return (
-    <div>
-      <PageHeader title="Precificação de serviços" subtitle="Mesmo modelo da planilha de precificação JVM: homem-hora, valores de referência, custos, materiais, imposto, margem e valor da proposta." />
-      <div className="flex gap-1 mb-4 border-b border-slate-200">
-        {([['fichas', 'Precificações (planilha)'], ['catalogo', 'Catálogo de serviços'], ['categorias', 'Categorias e NFS-e']] as const).map(([k, l]) => (
-          <button key={k} type="button" onClick={() => setTab(k)} className={`px-3 py-2 text-xs font-semibold border-b-2 -mb-px ${tab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>
-        ))}
-      </div>
-      {tab === 'fichas' ? <PricingSheetList /> : tab === 'catalogo' ? <CatalogView /> : <ServiceCategoriesView />}
-    </div>
-  );
-};
+/** Precificação: fichas no modelo da planilha JVM. Catálogo de serviços e categorias ficam em Parâmetros da Gestão. */
+export const PricingView: React.FC = () => (
+  <div>
+    <PageHeader title="Precificação de serviços" subtitle="Mesmo modelo da planilha de precificação JVM: homem-hora, valores de referência, custos, materiais, imposto, margem e valor da proposta. O catálogo de serviços e as categorias com os dados da NFS-e ficam em Parâmetros da Gestão." />
+    <PricingSheetList />
+  </div>
+);

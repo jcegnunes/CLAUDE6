@@ -7,8 +7,20 @@ import type { PlatformModule } from '../types';
 
 const ADM: UserRole[] = ['admin', 'administrativo'];
 const screen = (name: string) => lazyView(() => import('./views/platformScreens'), name);
+/**
+ * Telas ocultas por enquanto (Operacional, Pessoas/RH, Comissões e Contratos de manutenção). Os dados e
+ * as telas continuam no sistema; para voltar a mostrar, tire o id daqui.
+ */
+export const GESTAO_TELAS_OCULTAS = new Set([
+  'gestao_obras', 'gestao_compras', 'gestao_estoque', 'gestao_frota',
+  'gestao_funcionarios', 'gestao_folha',
+  'gestao_comissoes',
+  'gestao_contratos',
+  'gestao_cadastros' // os cadastros ficam dentro de Parâmetros da Gestão
+]);
+
 /** Acesso por área (Parâmetros da Gestão): esconde do menu as telas que o usuário não usa. */
-const area = (id: string) => () => canSeeView(id);
+const area = (id: string) => () => !GESTAO_TELAS_OCULTAS.has(id) && canSeeView(id);
 
 export const GESTAO_MODULE_ID = 'gestao';
 
@@ -22,7 +34,7 @@ export const gestaoModule: PlatformModule = {
   workspace: { topGroups: ['clientes'], sharedGroups: ['sistema'], hiddenItems: ['service_orders'] },
   View: screen('GestaoDashboardScreen'),
   menuItems: [
-    { id: 'gestao', label: 'Painel', icon: LayoutDashboard, roles: ADM, top: true },
+    { id: 'gestao', label: 'Dashboard', icon: LayoutDashboard, roles: ADM, top: true },
     { id: 'gestao_funil', label: 'Funil comercial', icon: Target, roles: ADM, section: 'comercial', visible: area('gestao_funil'), View: screen('GestaoFunnelScreen') },
     { id: 'gestao_tarefas', label: 'Tarefas e follow-ups', icon: ListTodo, roles: ADM, section: 'comercial', visible: area('gestao_tarefas'), View: screen('GestaoTasksScreen') },
     { id: 'gestao_cliente360', label: 'Cliente 360', icon: Contact, roles: ADM, section: 'comercial', visible: area('gestao_cliente360'), View: screen('GestaoClient360Screen') },
@@ -36,7 +48,7 @@ export const gestaoModule: PlatformModule = {
     { id: 'gestao_funcionarios', label: 'Funcionários', icon: IdCard, roles: ADM, section: 'rh', visible: area('gestao_funcionarios'), View: screen('GestaoEmployeesScreen') },
     { id: 'gestao_folha', label: 'Folha mensal', icon: WalletIcon, roles: ADM, section: 'rh', visible: area('gestao_folha'), View: screen('GestaoPayrollMonthScreen') },
     { id: 'gestao_receber', label: 'Contas a receber', icon: ArrowUpCircle, roles: ADM, section: 'financeiro', visible: area('gestao_receber'), View: screen('GestaoReceberScreen') },
-    { id: 'gestao_nfse', label: 'NFS-e', icon: ReceiptText, roles: ADM, section: 'financeiro', parent: 'gestao_receber', visible: area('gestao_nfse'), View: screen('GestaoNfseScreen') },
+    { id: 'gestao_nfse', label: 'Emissor NFS-e', icon: ReceiptText, roles: ADM, section: 'financeiro', parent: 'gestao_receber', visible: area('gestao_nfse'), View: screen('GestaoNfseScreen') },
     { id: 'gestao_pagar', label: 'Contas a pagar', icon: ArrowDownCircle, roles: ADM, section: 'financeiro', visible: area('gestao_pagar'), View: screen('GestaoPagarScreen') },
     // subitem de Contas a pagar (pagamento das diárias)
     { id: 'gestao_diarias', label: 'Diárias de mão de obra', icon: HardHat, roles: ADM, section: 'financeiro', parent: 'gestao_pagar', visible: area('gestao_diarias'), View: screen('GestaoDailyScreen') },

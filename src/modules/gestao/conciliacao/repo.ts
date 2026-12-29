@@ -211,6 +211,51 @@ export function undoReconcile(tx: BankTx): void {
   });
 }
 
+/** Campos do lançamento do extrato que o usuário pode corrigir. */
+export type BankTxPatch = Partial<Pick<BankTx, 'data' | 'valor' | 'descricao' | 'contaId'>>;
+
+/** Mudar data, valor ou conta invalida a conciliação feita (a baixa é estornada). */
+export const patchUndoesReconcile = (tx: BankTx, p: BankTxPatch) =>
+  tx.status === 'conciliado' && ((p.data !== undefined && p.data !== tx.data) || (p.valor !== undefined && round2(p.valor) !== round2(tx.valor)) || (p.contaId !== undefined && p.contaId !== tx.contaId));
+
+/**
+ * Edita um ou vários lançamentos do extrato. Se um conciliado mudar de data,
+ * valor ou conta, a conciliação é desfeita e ele volta para "a conciliar".
+ * Devolve quantos tiveram a conciliação desfeita.
+ */
+export function updateBankTxs(list: BankTx[], patch: BankTxPatch | ((tx: BankTx) => BankTxPatch)): number {
+  let desfeitas = 0;
+  batch(() => {
+    for (const t of list) {
+      const atual = getCollection('bankTxs').find(x => x.id === t.id) || t;
+      const p = typeof patch === 'function' ? patch(atual) : patch;
+      const limpo = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) as BankTxPatch;
+      let base = atual;
+      if (patchUndoesReconcile(atual, limpo)) { undoReconcile(atual); desfeitas++; base = getCollection('bankTxs').find(x => x.id === atual.id) || atual; }
+      upsertRecord('bankTxs', { ...base, ...limpo, valor: limpo.valor !== undefined ? round2(limpo.valor) : base.valor });
+    }
+  });
+  return desfeitas;
+}
+
+/**
+ * Exclui lançamentos do extrato. Os conciliados têm a conciliação desfeita antes
+ * (a baixa é estornada). Importar o extrato de novo traz o lançamento de volta.
+ */
+export function deleteBankTxs(list: BankTx[]): { excluidos: number; desfeitas: number } {
+  let excluidos = 0, desfeitas = 0;
+  batch(() => {
+    for (const t of list) {
+      const atual = getCollection('bankTxs').find(x => x.id === t.id);
+      if (!atual || atual.deletedAt) continue;
+      if (atual.status === 'conciliado') { undoReconcile(atual); desfeitas++; }
+      removeRecord('bankTxs', atual.id);
+      excluidos++;
+    }
+  });
+  return { excluidos, desfeitas };
+}
+
 /** Parcelas quitadas por um único pagamento do extrato. */
 export function groupFor(tx: BankTx, exclude: Set<string> = new Set()): FinanceEntry[] | undefined {
   return findGroupPayment(tx, active('entries').filter(e => !exclude.has(e.id)), clientOfEntry);

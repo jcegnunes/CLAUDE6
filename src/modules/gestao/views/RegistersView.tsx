@@ -5,19 +5,24 @@ import { accountBalance, active, getSettings, host, removeRecord, saveAccount, s
 import { bankDetailsLines, DRE_GROUP_LABEL, dreGroupOf, formatDoc, money } from '../rules';
 import type { Category, DreGroup, FinanceAccount, Supplier, Worker } from '../types';
 import { ClientForm } from './pickers';
+import { CatalogView } from './PricingView';
+import { ServiceCategoriesView } from './ServiceCategoriesView';
 import {
   Badge, btnIcon, btnPrimary, btnSecondary, confirmAsk, Field, inputCls, matches, Modal, MoneyInput, notify, PageHeader, SearchBox, Table,
   tdCls, thCls, useGestaoData
 } from './ui';
 import type { GClient } from '../types';
 
-type Tab = 'clientes' | 'profissionais' | 'fornecedores' | 'contas' | 'categorias';
+export type RegisterTab = Tab;
+type Tab = 'clientes' | 'servicos' | 'catservico' | 'profissionais' | 'fornecedores' | 'contas' | 'categorias';
 // clientes: menu próprio "Clientes" (cadastro da plataforma), abaixo do Painel
-const TABS: Array<[Tab, string]> = [['profissionais', 'Profissionais (diaristas)'], ['fornecedores', 'Fornecedores'], ['contas', 'Contas / caixa'], ['categorias', 'Categorias']];
+export const REGISTER_TABS: Array<[Tab, string]> = [['servicos', 'Catálogo de serviços'], ['catservico', 'Categorias de serviço e NFS-e'], ['profissionais', 'Profissionais (diaristas)'], ['fornecedores', 'Fornecedores'], ['contas', 'Contas / caixa'], ['categorias', 'Categorias financeiras']];
 
-export const RegistersView: React.FC<{ initialTab?: Tab }> = ({ initialTab }) => {
+/** embedded: a aba vem de fora (Parâmetros da Gestão), sem título nem barra de abas próprios. */
+export const RegistersView: React.FC<{ initialTab?: Tab; embedded?: Tab }> = ({ initialTab, embedded }) => {
   useGestaoData();
-  const [tab, setTab] = useState<Tab>(initialTab || 'profissionais');
+  const [ownTab, setTab] = useState<Tab>(initialTab || 'servicos');
+  const tab = embedded || ownTab;
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<{ tab: Tab; rec: Record<string, unknown> } | null>(null);
   const del = async (col: 'suppliers' | 'workers' | 'accounts' | 'categories', id: string, name: string) => {
@@ -27,10 +32,10 @@ export const RegistersView: React.FC<{ initialTab?: Tab }> = ({ initialTab }) =>
 
   return (
     <div>
-      <PageHeader title="Cadastros" subtitle="Profissionais pagos por diária, fornecedores, contas e categorias financeiras. Os clientes ficam no menu Clientes." />
+      {!embedded && <><PageHeader title="Cadastros" subtitle="Catálogo de serviços, categorias de serviço (com os dados da NFS-e), profissionais pagos por diária, fornecedores, contas e categorias financeiras. Os clientes ficam no menu Clientes." />
       <div className="flex flex-wrap gap-1 mb-4 border-b border-slate-200">
-        {TABS.map(([k, l]) => <button key={k} type="button" onClick={() => { setTab(k); setQ(''); }} className={`px-3 py-2 text-xs font-semibold border-b-2 -mb-px ${tab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>)}
-      </div>
+        {REGISTER_TABS.map(([k, l]) => <button key={k} type="button" onClick={() => { setTab(k); setQ(''); }} className={`px-3 py-2 text-xs font-semibold border-b-2 -mb-px ${tab === k ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{l}</button>)}
+      </div></>}
 
       {tab === 'clientes' && <>
         <div className="flex justify-between gap-2 mb-3"><SearchBox value={q} onChange={setQ} />{!host.sharedClients && newBtn('Novo cliente', {})}</div>
@@ -50,6 +55,8 @@ export const RegistersView: React.FC<{ initialTab?: Tab }> = ({ initialTab }) =>
         </Table>
       </>}
 
+      {tab === 'servicos' && <CatalogView />}
+      {tab === 'catservico' && <ServiceCategoriesView />}
       {tab === 'profissionais' && <WorkersPanel />}
 
       {tab === 'fornecedores' && <>

@@ -52,7 +52,7 @@ export const NfseView: React.FC = () => {
 
   return (
     <div>
-      <PageHeader title="NFS-e" subtitle="Notas fiscais de serviço emitidas pelo sistema no Padrão Nacional (Sefin Nacional)."
+      <PageHeader title="Emissor NFS-e" subtitle="Notas fiscais de serviço emitidas pelo sistema no Padrão Nacional (Sefin Nacional)."
         actions={<button type="button" className={btnPrimary} onClick={() => setDraft(draftFor({}))}><Plus className="w-4 h-4" /> Emitir NFS-e</button>} />
 
       <div className="flex flex-wrap items-center gap-2 mb-3">

@@ -394,6 +394,21 @@ export function newSaleDraft(): Partial<Sale> {
 }
 
 /** Mudança de status da obra com as datas: início ao entrar em execução, conclusão ao terminar o serviço. */
+/**
+ * Cancela a obra (orçamento aprovado): as parcelas a receber dela que ainda
+ * não foram pagas são canceladas; as já recebidas ficam como estão.
+ */
+export function cancelSale(sale: Sale): { parcelasCanceladas: number } {
+  let parcelasCanceladas = 0;
+  batch(() => {
+    for (const e of active('entries').filter(x => x.saleId === sale.id && x.tipo === 'receber' && !x.pagoEm && !x.cancelado)) {
+      upsertRecord('entries', { ...e, cancelado: true }); parcelasCanceladas++;
+    }
+    upsertRecord('sales', { ...sale, status: 'cancelada' });
+  });
+  return { parcelasCanceladas };
+}
+
 export function saleStatusPatch(sale: Pick<Sale, 'dataInicio' | 'dataConclusao'>, st: SaleStatus): Partial<Sale> {
   const hoje = todayIso();
   const terminou = st === 'aguardando_pagamento' || st === 'concluida';

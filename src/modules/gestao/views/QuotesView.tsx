@@ -110,7 +110,7 @@ export const QuotesView: React.FC = () => {
       </div>
 
       {quotes.length === 0 ? (
-        <EmptyState icon={FileText} title="Nenhum orçamento ainda" text="Cadastre seus serviços em Precificação para montar orçamentos com custo e margem calculados."
+        <EmptyState icon={FileText} title="Nenhum orçamento ainda" text="Cadastre seus serviços em Parâmetros da Gestão → Catálogo de serviços para montar orçamentos com custo e margem calculados."
           action={<button type="button" className={btnPrimary} onClick={() => setEditing(newQuoteDraft())}><Plus className="w-4 h-4" /> Novo orçamento</button>} />
       ) : (
         <Table head={<>
@@ -212,7 +212,7 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
         <button type="button" className={btnSecondary} onClick={onClose}>Fechar</button>
         {q.id && <button type="button" className={btnSecondary} onClick={() => openPdf(quotePdf(q as Quote), `${q.numero}.pdf`)}><FileDown className="w-4 h-4" /> PDF</button>}
         {q.id && podeEmitir(q as Quote) && <button type="button" className={btnSecondary} title={nfseLabel(q as Quote) || undefined} onClick={() => { const s = save(); if (s) onEmitNfse(s); }}><ReceiptText className="w-4 h-4" /> Emitir NFS-e</button>}
-        <button type="button" className={btnSecondary} title="Cria um serviço no catálogo da Precificação com os itens, custos e o valor deste orçamento" onClick={saveToCatalog}><BookmarkPlus className="w-4 h-4" /> Salvar no catálogo</button>
+        <button type="button" className={btnSecondary} title="Cria um serviço no catálogo (Parâmetros da Gestão → Catálogo de serviços) com os itens, custos e o valor deste orçamento" onClick={saveToCatalog}><BookmarkPlus className="w-4 h-4" /> Salvar no catálogo</button>
         <button type="button" className={btnPrimary} onClick={save}>Salvar</button>
         {q.status !== 'aprovado' && q.status !== 'recusado' && <button type="button" className={btnSuccess} onClick={() => { const s = save(); if (s) onApprove(s); }}><CheckCircle2 className="w-4 h-4" /> Salvar e aprovar</button>}
       </>}>
@@ -295,7 +295,7 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
       <PurchaseOrderSection q={q} set={set} total={docTotals(q.lines || [], q.descontoValor || 0).total} onApprove={q.status !== 'aprovado' && q.status !== 'recusado' ? () => { const s = save(); if (s) onApprove(s); } : undefined} />
       <div className="mt-4 p-3 rounded-xl border border-slate-200 bg-slate-50">
         <h4 className="font-bold text-xs text-slate-800">Nota fiscal (NFS-e)</h4>
-        <p className="text-[11px] text-slate-500 mb-2">Códigos usados ao emitir a NFS-e deste orçamento. {!q.nfse?.cTribNac && quoteNfseCodes({ lines: q.lines || [], categoria: q.categoria }) ? (quoteNfseCodes({ lines: [], categoria: q.categoria }) ? `Vindos da categoria "${q.categoria}" (Precificação → Categorias e NFS-e); altere se precisar. ` : 'Sugeridos pelo serviço do catálogo; altere se precisar. ') : ''}Digite um número ou uma palavra (ex.: laudo, SPDA, instalação) para buscar. Confirme com o contador.</p>
+        <p className="text-[11px] text-slate-500 mb-2">Códigos usados ao emitir a NFS-e deste orçamento. {!q.nfse?.cTribNac && quoteNfseCodes({ lines: q.lines || [], categoria: q.categoria }) ? (quoteNfseCodes({ lines: [], categoria: q.categoria }) ? `Vindos da categoria "${q.categoria}" (Parâmetros da Gestão → Categorias de serviço e NFS-e); altere se precisar. ` : 'Sugeridos pelo serviço do catálogo; altere se precisar. ') : ''}Digite um número ou uma palavra (ex.: laudo, SPDA, instalação) para buscar. Confirme com o contador.</p>
         <NfseCodigos value={nfseCodes} onChange={c => set({ nfse: { ...nfseCodes, ...c } })} />
       </div>
       {obra && <ObraPanel sale={obra} />}

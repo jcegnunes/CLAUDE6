@@ -274,7 +274,7 @@ export const SettleDialog: React.FC<{ entry: FinanceEntry; onClose: () => void }
         <Field label="Desconto"><MoneyInput value={desc} onChange={setDesc} /></Field>
         <Field label="Conta" className="col-span-2"><AccountSelect value={conta} onChange={setConta} /></Field>
       </div>
-      {getCollection('accounts').length === 0 && <p className="text-xs text-amber-700 mt-2">Cadastre uma conta em Cadastros → Contas para controlar saldos.</p>}
+      {getCollection('accounts').length === 0 && <p className="text-xs text-amber-700 mt-2">Cadastre uma conta em Parâmetros da Gestão → Contas para controlar saldos.</p>}
       <p className="text-xs text-slate-500 mt-3">Conta atual: {accountName(conta)}</p>
     </Modal>
   );

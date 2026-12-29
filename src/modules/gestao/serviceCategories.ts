@@ -1,5 +1,5 @@
 /**
- * Categorias de serviço: cadastro (Precificação → Categorias) com os dados da NFS-e
+ * Categorias de serviço: cadastro (Parâmetros da Gestão → Categorias de serviço e NFS-e) com os dados da NFS-e
  * de cada uma. Sem cadastro salvo, vale a lista padrão (SERVICE_CATEGORIES).
  * Orçamentos, planilhas, serviços, oportunidades e obras guardam o NOME da categoria.
  */

@@ -61,7 +61,7 @@ export const ChargeDialog: React.FC<{ entry: FinanceEntry; onClose: () => void }
       footer={<><button type="button" className={btnSecondary} onClick={onClose}>Fechar</button>{wa && <a className={btnPrimary} href={wa} target="_blank" rel="noreferrer"><MessageCircle className="w-4 h-4" /> Enviar pelo WhatsApp</a>}</>}>
       <p className="text-xs text-slate-600 mb-3">{clientName(entry.clientId)} · <b>{money(entry.valor)}</b> · vence {dateBr(entry.vencimento)}</p>
       {contas.length === 0 ? (
-        <p className="text-xs text-amber-700">Nenhuma conta tem chave PIX. Cadastre a chave em Cadastros → Contas.</p>
+        <p className="text-xs text-amber-700">Nenhuma conta tem chave PIX. Cadastre a chave em Parâmetros da Gestão → Contas.</p>
       ) : (
         <>
           <Field label="Conta que recebe">
