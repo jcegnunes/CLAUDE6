@@ -8,6 +8,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { bankDetailsLines, dateBr, descritivoEmGrupos, docTotals, formatDoc, lineTotal, money, paymentTermText, quoteExpiry, valorPorExtenso } from './rules';
 import { active, getSettings, host, quoteBankAccount, quoteCatalogServices, quoteNormas, quoteObjetivoSugerido } from './repository';
+import { drawSignLink, pdfSignUrl, SIGN_LINK_H } from './pdfSignLink';
 import type { ProposalAsset, Quote, ServiceInstrument } from './types';
 
 const NAVY: [number, number, number] = [16, 64, 128];
@@ -335,12 +336,16 @@ export function quotePdfCompleta(q: Quote): jsPDF {
   if (q.observacoes?.trim()) { heading(c, 'Observações:', num); para(c, q.observacoes, num); }
 
   // ---------------------------------------------------------------- aceite
-  room(c, 40, num);
+  // link de aprovação pendente: botão clicável no quadro, acima da linha de assinatura
+  const signUrl = pdfSignUrl(q);
+  const extra = signUrl ? SIGN_LINK_H + 2 : 0;
+  room(c, 40 + extra, num);
   c.y += 4;
   doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.3);
-  doc.rect(ML + 7, c.y, CW - 7, 32);
+  doc.rect(ML + 7, c.y, CW - 7, 32 + extra);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
   doc.text('Aceite da Proposta', ML + 7 + (CW - 7) / 2, c.y + 6, { align: 'center' });
+  if (signUrl) { drawSignLink(doc, signUrl, ML + 7 + (CW - 7) / 2 - 45, c.y + 9, 90); doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.3); doc.setTextColor(...TEXT); c.y += extra; }
   doc.line(ML + 30, c.y + 22, W - MR - 23, c.y + 22);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
   doc.text(`Responsável${cli ? ` — ${cli.nomeFantasia || cli.razaoSocial}` : ''}          Data: ____/____/______`, ML + 7 + (CW - 7) / 2, c.y + 27, { align: 'center' });

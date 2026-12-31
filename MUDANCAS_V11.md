@@ -420,3 +420,4 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
 - Lista de orçamentos: selos "Link enviado" e "Assinado pelo cliente".
 - Banco: tabela `gestao_quote_links` e funções `jvm_gestao_link_*` em `supabase/modules/gestao.sql` (precisa executar no Supabase). Testes: `security-check.mjs` (17 verificações) e `quoteLink.test.ts`.
 - Código: `src/modules/gestao/quoteLink.ts`, `views/QuoteLinkDialog.tsx`.
+- PDF da proposta (simplificada e completa) com link pendente: botão verde clicável **"Assinar e aprovar online"** acima da assinatura do cliente (e o endereço por extenso). O PDF enviado no link já sai com o botão; ao clicar, a página abre direto no formulário de assinatura (`#assinar`).

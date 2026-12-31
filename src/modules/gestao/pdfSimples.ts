@@ -9,6 +9,7 @@ import { active, getSettings, host, quoteBankAccount, quoteNormas } from './repo
 import { platformCompany } from './host.platform';
 import { bankDetailsLines, dateBr, docTotals, formatDoc, lineKind, lineTotal, money, paymentTermText, quoteExpiry } from './rules';
 import type { Quote } from './types';
+import { drawSignLink, pdfSignUrl, SIGN_LINK_H } from './pdfSignLink';
 
 type RGB = [number, number, number];
 const NAVY: RGB = [31, 58, 95];
@@ -199,9 +200,14 @@ export function quotePdfSimples(q: Quote): jsPDF {
 
   // ------------------------------------------------------------ assinaturas
   const sigY = H - 38;
-  if (y > sigY - 6) { doc.addPage(); topStripe(doc); }
+  // link de aprovação pendente: botão clicável acima da assinatura do cliente (com espaço para assinar à mão)
+  const signUrl = pdfSignUrl(q);
+  const linkTop = sigY - 9 - SIGN_LINK_H;
+  if (y > (signUrl ? linkTop - 3 : sigY - 6)) { doc.addPage(); topStripe(doc); }
   doc.setDrawColor(...GRAY); doc.setLineWidth(0.25);
   const half = (CW - 20) / 2;
+  if (signUrl) drawSignLink(doc, signUrl, W - M - half, linkTop, half);
+  doc.setDrawColor(...GRAY); doc.setLineWidth(0.25);
   doc.line(M, sigY, M + half, sigY); doc.line(W - M - half, sigY, W - M, sigY);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.3); doc.setTextColor(...TEXT);
   doc.text(nomeEmp, M + half / 2, sigY + 4, { align: 'center' });

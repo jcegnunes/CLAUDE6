@@ -100,13 +100,16 @@ export async function createQuoteLink(q: Quote): Promise<{ quote: Quote; url: st
   const validade = quoteExpiry(q);
   if (validade < new Date().toISOString().slice(0, 10)) throw new Error(`A validade da proposta terminou em ${dateBr(validade)}: ajuste a validade antes de enviar.`);
   const token = newLinkToken();
-  const pdf = await blobToBase64(quotePdf(q).output('blob') as Blob);
+  const url = approvalUrl(token);
+  // o PDF enviado já leva o botão "Assinar e aprovar online" acima da assinatura do cliente
+  const comLink: Quote = { ...q, linkAprovacao: { token, url, criadoEm: '', expiraEm: validade, docHash: '', status: 'pendente' } };
+  const pdf = await blobToBase64(quotePdf(comLink).output('blob') as Blob);
   const r = await rpc<{ docHash: string }>('jvm_gestao_link_criar', {
     p_token: token, p_quote_id: q.id, p_numero: q.numero, p_snapshot: quoteSnapshot(q), p_pdf: pdf,
     p_expires_at: `${validade}T23:59:59-03:00`
   });
   const link: QuoteApprovalLink = {
-    token, url: approvalUrl(token), criadoEm: new Date().toISOString(), expiraEm: validade, docHash: r.docHash, status: 'pendente'
+    token, url, criadoEm: new Date().toISOString(), expiraEm: validade, docHash: r.docHash, status: 'pendente'
   };
   let quote = upsertRecord('quotes', { ...q, linkAprovacao: link });
   if (quote.status === 'rascunho') quote = setQuoteStatus(quote, 'enviado');

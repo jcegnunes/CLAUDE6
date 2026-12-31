@@ -168,6 +168,13 @@ export const QuoteApprovalPage: React.FC<{ token: string }> = ({ token }) => {
       .catch(e => { console.warn('[aprovação]', e); setLoadErr(String(e?.message || e)); setInfo(null); });
   }, [token]);
 
+  // aberto pelo botão do PDF (#assinar): vai direto para o formulário de assinatura
+  useEffect(() => {
+    if (info?.status !== 'pendente' || window.location.hash !== '#assinar') return;
+    const t = setTimeout(() => document.getElementById('assinar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+    return () => clearTimeout(t);
+  }, [info]);
+
   const carregarPdf = async () => {
     if (pdf) return pdf;
     const b64 = await rpc<string | null>('jvm_gestao_link_pdf', { p_token: token });
@@ -262,7 +269,7 @@ export const QuoteApprovalPage: React.FC<{ token: string }> = ({ token }) => {
       </div>
       {verPdf && pdf && <div className="bg-slate-200 rounded-2xl p-2 sm:p-3"><PdfPages data={pdf} /></div>}
 
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+      <div id="assinar" className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 scroll-mt-3">
         <h2 className="font-black text-slate-900">{recusar ? 'Recusar a proposta' : 'Aprovar e assinar'}</h2>
         <label className="block"><span className="text-xs font-semibold text-slate-600">Nome completo</span>
           <input className={inp} value={nome} onChange={e => setNome(e.target.value)} autoComplete="name" /></label>

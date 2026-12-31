@@ -132,3 +132,18 @@ describe('resposta do cliente volta sozinha', () => {
     expect(salvo.saleId).toBeTruthy();
   });
 });
+
+describe('botão de assinatura no PDF', () => {
+  it('link pendente: os dois modelos levam o botão clicável para assinar; aprovado: não', async () => {
+    const { quotePdf } = await import('../pdf');
+    for (const modelo of ['simplificada', 'completa'] as const) {
+      const q = novo({ modeloProposta: modelo } as Partial<Quote>);
+      const comLink = { ...q, linkAprovacao: { ...q.linkAprovacao!, url: 'https://jvmlab.com.br/?aprovar=tok-1' } };
+      const txt = quotePdf(comLink).output();
+      expect(txt).toContain('/URI (https://jvmlab.com.br/?aprovar=tok-1#assinar)');
+      expect(txt).toContain('ASSINAR E APROVAR ONLINE');
+      if (process.env.PDF_OUT) (await import('node:fs')).writeFileSync(`${process.env.PDF_OUT}/${modelo}.pdf`, Buffer.from(quotePdf(comLink).output('arraybuffer')));
+      expect(quotePdf({ ...comLink, linkAprovacao: { ...comLink.linkAprovacao, status: 'cancelado' } }).output()).not.toContain('#assinar');
+    }
+  });
+});
