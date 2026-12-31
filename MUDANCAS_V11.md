@@ -391,3 +391,14 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
 - `RegistersView` ganhou `embedded`, que mostra só o conteúdo da aba. `openParametros(tab)` abre Parâmetros já numa aba: o card "Saldo em contas" do Dashboard abre em Contas / caixa, e o link do DRE abre em Categorias financeiras.
 - Textos de ajuda "Cadastros → …" viraram "Parâmetros da Gestão → …".
 - Atenção: Parâmetros da Gestão é só para o perfil admin, então usuários "administrativo" deixam de ver esses cadastros. (Diaristas continuam acessíveis pelo botão em Diárias de mão de obra.)
+
+## Contas a pagar — "Foto da nota" em celular e tablet (2026-12-30)
+
+- O botão "Foto da nota" (abre a câmera traseira e lê a nota) aparecia só em telas com menos de 640 px. Agora aparece em qualquer aparelho de toque (`pointer: coarse`) ou tela estreita. Vale para Contas a pagar e Compras (`ImportNotaButtons`).
+
+## Clientes de outros módulos aparecendo (Ensaios/SPDA) — corrigido (2026-12-31)
+
+- Causa: o módulo ativo da sessão era gravado num efeito do App, que roda depois dos efeitos das telas filhas. Ao abrir o app ou trocar de módulo, telas como Clientes liam a lista com o módulo vazio e mostravam os clientes de todos os módulos (os da Gestão inclusive).
+- `App.tsx` agora chama `setSessionModule` já na renderização.
+- Lista de ensaios (`TestsListView`): o filtro de empresas só lista os clientes do módulo aberto e os compartilhados.
+- Excluir um cliente já valia para todos os módulos (exclusão lógica no mesmo registro).

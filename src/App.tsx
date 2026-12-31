@@ -140,6 +140,9 @@ export default function App() {
   const currentWorkspace = availableWorkspaces.find(w => w.id === workspaceId)
     || (availableWorkspaces.length === 1 ? availableWorkspaces[0] : undefined);
   const homeView = currentWorkspace?.home || 'dashboard';
+  // módulo ativo já na renderização: as telas filhas leem a lista de clientes ao montar,
+  // antes dos efeitos do App; com o módulo ainda vazio, apareciam os clientes de todos os módulos
+  DielectricStorageService.setSessionModule(currentWorkspace?.id);
   const chooseWorkspace = (ws: Workspace) => {
     saveWorkspace(currentUser.id, ws.id);
     setWorkspaceId(ws.id);

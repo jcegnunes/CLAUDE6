@@ -141,8 +141,10 @@ export const TestsListView: React.FC<TestsListViewProps> = ({
   // Compute unique companies list
   const uniqueClients = useMemo(() => {
     const namesSet = new Set<string>();
+    // só os clientes do módulo aberto (+ compartilhados); os de outros módulos não entram no filtro
+    const mod = DielectricStorageService.getSessionModule();
     clients.forEach(c => {
-      if (c.companyName) namesSet.add(c.companyName);
+      if (c.companyName && (!mod || !c.module || c.module === mod)) namesSet.add(c.companyName);
     });
     tests.forEach(t => {
       if (t.clientName) namesSet.add(t.clientName);

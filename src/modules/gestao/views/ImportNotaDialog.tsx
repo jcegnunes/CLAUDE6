@@ -20,12 +20,17 @@ const fmtDoc = (d?: string) => (d && d.length === 14 ? d.replace(/(\d{2})(\d{3})
 /** avisos sobre itens não interessam: o lançamento é pelo valor total */
 const avisosDoTotal = (a: string[]) => a.filter(x => !/item|soma dos itens|produtos \+ frete/i.test(x));
 
+/** Celular ou tablet (tela de toque) ou tela estreita: mostra o botão que abre a câmera. */
+const temCamera = () => typeof window !== 'undefined' && !!window.matchMedia
+  && (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(max-width: 639px)').matches);
+
 /** Botões "Importar nota" e "Foto da nota". Compras: entrega o rascunho da compra. Contas a pagar: lança as parcelas. */
 export const ImportNotaButtons: React.FC<{ mode?: Mode; onDraft?: (p: Partial<Purchase>) => void }> = ({ mode = 'compra', onDraft }) => {
   const file = useRef<HTMLInputElement>(null);
   const cam = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState('');
   const [nota, setNota] = useState<NotaLida | null>(null);
+  const [camera] = useState(temCamera);
   const pick = async (f?: File) => {
     if (!f) return;
     setBusy('Lendo a nota...');
@@ -41,7 +46,7 @@ export const ImportNotaButtons: React.FC<{ mode?: Mode; onDraft?: (p: Partial<Pu
       <button type="button" className={btnSecondary} disabled={!!busy} onClick={() => file.current?.click()} title="XML da NF-e, PDF do DANFE ou foto">
         {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileUp className="w-4 h-4" />} {busy || 'Importar nota'}
       </button>
-      <button type="button" className={`${btnSecondary} sm:hidden`} disabled={!!busy} onClick={() => cam.current?.click()}><Camera className="w-4 h-4" /> Foto da nota</button>
+      {camera && <button type="button" className={btnSecondary} disabled={!!busy} onClick={() => cam.current?.click()} title="Abre a câmera do celular para fotografar a nota"><Camera className="w-4 h-4" /> Foto da nota</button>}
       {nota && <ReviewNota mode={mode} nota={nota} onClose={() => setNota(null)} onDraft={p => { setNota(null); onDraft?.(p); }} />}
     </>
   );
