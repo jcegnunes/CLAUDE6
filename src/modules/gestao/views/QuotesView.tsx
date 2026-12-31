@@ -6,7 +6,7 @@ import { CheckCircle2, Copy, FileDown, Link2, FileSpreadsheet, FileText, Pencil,
 import { NfseEmitDialog } from './NfseView';
 import { draftForQuote, nfseOfQuote, type EmissionDraft } from '../nfse/service';
 import { PurchaseOrderSection } from './PurchaseOrderSection';
-import { ClientApprovalBox, QuoteLinkDialog } from './QuoteLinkDialog';
+import { ClientApprovalBox, openQuotePdfWithLink, QuoteLinkDialog } from './QuoteLinkDialog';
 import { cancelQuoteLink, quoteChangedForClient } from '../quoteLink';
 import { active, approveQuote, clientName, quoteNfseCodes, quoteObjetivoSugerido, serviceFromQuote, duplicateQuote, newQuoteDraft, quoteSale, removeRecord, saveQuote, setQuoteAndamento, setQuoteStatus, sheetForQuote } from '../repository';
 import { andamentoOf, bloqueado, mudarStatus } from './quoteStatusActions';
@@ -142,7 +142,7 @@ export const QuotesView: React.FC = () => {
                   </>;
                 })()}</td>
                 <td className={`${tdCls} text-right whitespace-nowrap`}>
-                  <button type="button" className={btnIcon} title={`PDF da proposta (${x.modeloProposta === 'completa' ? 'completa' : 'simplificada'})`} onClick={() => openPdf(quotePdf(x), `${x.numero}.pdf`)}><FileDown className="w-4 h-4" /></button>
+                  <button type="button" className={btnIcon} title={`PDF da proposta (${x.modeloProposta === 'completa' ? 'completa' : 'simplificada'})`} onClick={() => { openQuotePdfWithLink(x).catch(e => notifyError(e, 'PDF')); }}><FileDown className="w-4 h-4" /></button>
                   <button type="button" className={btnIcon} title={sheetForQuote(x.id) ? 'Editar na planilha de precificação' : 'Editar'} onClick={() => edit(x)}>{sheetForQuote(x.id) ? <FileSpreadsheet className="w-4 h-4 text-emerald-700" /> : <Pencil className="w-4 h-4" />}</button>
                   {podeEmitir(x) && <button type="button" className={btnIcon} title={nfseLabel(x) || 'Emitir NFS-e deste orçamento'} onClick={() => emitir(x)}><ReceiptText className={`w-4 h-4 ${nfseLabel(x) ? 'text-emerald-600' : ''}`} /></button>}
                   <button type="button" className={btnIcon} title="Duplicar" onClick={() => { duplicateQuote(x); notify('Orçamento duplicado.'); }}><Copy className="w-4 h-4" /></button>
@@ -224,7 +224,7 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
       headerActions={<button type="button" className={btnSecondary} onClick={() => setNewClient(true)}><UserPlus className="w-4 h-4" /> Cadastrar cliente</button>}
       footer={<>
         <button type="button" className={btnSecondary} onClick={onClose}>Fechar</button>
-        {q.id && <button type="button" className={btnSecondary} onClick={() => openPdf(quotePdf(q as Quote), `${q.numero}.pdf`)}><FileDown className="w-4 h-4" /> PDF</button>}
+        {q.id && <button type="button" className={btnSecondary} title="PDF da proposta, com o botão para o cliente assinar e aprovar online" onClick={() => { const s = q.status === 'aprovado' ? (q as Quote) : save(); if (s) openQuotePdfWithLink(s, setQ).catch(e => notifyError(e, 'PDF')); }}><FileDown className="w-4 h-4" /> PDF</button>}
         {q.id && podeEmitir(q as Quote) && <button type="button" className={btnSecondary} title={nfseLabel(q as Quote) || undefined} onClick={() => { const s = save(); if (s) onEmitNfse(s); }}><ReceiptText className="w-4 h-4" /> Emitir NFS-e</button>}
         <button type="button" className={btnSecondary} title="Cria um serviço no catálogo (Parâmetros da Gestão → Catálogo de serviços) com os itens, custos e o valor deste orçamento" onClick={saveToCatalog}><BookmarkPlus className="w-4 h-4" /> Salvar no catálogo</button>
         {q.status !== 'cancelado' && <button type="button" className={btnSecondary} title="O cliente assina e aprova a proposta pelo link" onClick={() => { const s = q.status === 'aprovado' && q.id ? (q as Quote) : save(); if (s) setLinkFor(s); }}><Link2 className="w-4 h-4" /> Link de aprovação</button>}

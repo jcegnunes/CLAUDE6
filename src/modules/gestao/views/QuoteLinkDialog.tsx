@@ -109,3 +109,12 @@ export const QuoteLinkDialog: React.FC<{ quote: Quote; onClose: () => void; onCh
     </Modal>
   );
 };
+
+/** Abre o PDF da proposta já com o link de assinatura (gera o link se faltar). */
+export async function openQuotePdfWithLink(q: Quote, onQuote?: (q: Quote) => void): Promise<void> {
+  const [{ quoteForPdf }, { openPdf, quotePdf }] = await Promise.all([import('../quoteLink'), import('../pdf')]);
+  const { quote, aviso } = await quoteForPdf(q);
+  if (quote !== q) onQuote?.(quote);
+  if (aviso) notify(aviso, 'error');
+  openPdf(quotePdf(quote), `${quote.numero}.pdf`);
+}

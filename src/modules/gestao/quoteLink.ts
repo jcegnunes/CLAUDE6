@@ -179,3 +179,20 @@ export function applyLinkResponses(onApplied?: (q: Quote, r: LinkResposta) => vo
   })().finally(() => { applying = null; });
   return applying;
 }
+
+/**
+ * Orçamento pronto para o PDF: se ainda pode ser aprovado e não tem link válido, gera o link
+ * (o PDF sai com o botão "Assinar e aprovar online"). Sem internet ou sem permissão, segue sem o
+ * botão e devolve o motivo em `aviso`.
+ */
+export async function quoteForPdf(q: Quote): Promise<{ quote: Quote; aviso?: string }> {
+  if (!q.id || q.aprovacaoCliente || q.status === 'aprovado' || q.status === 'cancelado' || q.status === 'recusado') return { quote: q };
+  const hoje = new Date().toISOString().slice(0, 10);
+  const l = q.linkAprovacao;
+  if (l?.status === 'pendente' && l.expiraEm >= hoje) return { quote: q };
+  try {
+    return { quote: (await createQuoteLink(q)).quote };
+  } catch (e) {
+    return { quote: q, aviso: `PDF sem o botão de assinatura: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}

@@ -147,3 +147,23 @@ describe('botão de assinatura no PDF', () => {
     }
   });
 });
+
+describe('PDF gera o link sozinho', () => {
+  it('reaproveita o link pendente; sem internet segue sem o botão e avisa', async () => {
+    const { quoteForPdf } = await import('../quoteLink');
+    const q = novo();
+    expect((await quoteForPdf(q)).quote).toBe(q);
+    const semLink = saveQuote({ ...q, linkAprovacao: undefined });
+    const nav = globalThis.navigator;
+    vi.stubGlobal('navigator', { onLine: false });
+    const r = await quoteForPdf(semLink);
+    expect(r.quote.linkAprovacao).toBeUndefined();
+    expect(r.aviso).toMatch(/sem o botão.*internet/i);
+    vi.stubGlobal('navigator', nav);
+  });
+  it('aprovado ou cancelado: não gera link', async () => {
+    const { quoteForPdf } = await import('../quoteLink');
+    const q = saveQuote({ ...novo(), linkAprovacao: undefined, status: 'cancelado' });
+    expect(await quoteForPdf(q)).toEqual({ quote: q });
+  });
+});
