@@ -628,8 +628,28 @@ object SupabaseService {
     suspend fun fetchUsers(baseUrl: String, anonKey: String): List<UserEntity> =
         fetchRows(baseUrl, anonKey, "users", USERS_SELECT_COLUMNS, "name.asc", "usuários").map { jsonToUser(it) }
 
-    suspend fun fetchClients(baseUrl: String, anonKey: String): List<ClientEntity> =
-        fetchRows(baseUrl, anonKey, "clients", "*", "razao_social.asc,id.asc", "clientes").map { jsonToClient(it) }
+    /** Clientes baixados para o app e IDs dos clientes de outros módulos (ficam fora do app). */
+    data class ClientsPull(val clients: List<ClientEntity>, val otherModuleIds: List<String>)
+
+    /**
+     * Clientes dos Ensaios de EPI: os de outros módulos da plataforma (payload.module = "gestao",
+     * "spda", "treinamentos"...) não são baixados. Sem marca (compartilhados) ou "ensaios": entram.
+     */
+    suspend fun fetchClients(baseUrl: String, anonKey: String): ClientsPull {
+        val rows = fetchRows(baseUrl, anonKey, "clients", "*", "razao_social.asc,id.asc", "clientes")
+        val (other, own) = rows.partition { isOtherModuleClientJson(it) }
+        return ClientsPull(own.map { jsonToClient(it) }, other.map { str(it, "id") })
+    }
+
+    fun isOtherModuleClientJson(json: JSONObject): Boolean {
+        val payload: JSONObject? = when (val p = json.opt("payload")) {
+            is JSONObject -> p
+            is String -> runCatching { JSONObject(p) }.getOrNull()
+            else -> null
+        }
+        val module = payload?.optString("module", "")?.trim().orEmpty()
+        return module.isNotEmpty() && module != "null" && !module.equals("ensaios", ignoreCase = true)
+    }
 
     suspend fun fetchEquipment(baseUrl: String, anonKey: String): List<EquipmentEntity> =
         fetchRows(baseUrl, anonKey, "equipment", "*", "tag.asc,id.asc", "equipamentos").map { jsonToEquipment(it) }

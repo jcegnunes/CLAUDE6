@@ -867,8 +867,14 @@ class DielectricRepository(
 
         try {
             val unsynced = database.clientDao().getUnsyncedIds().toSet()
-            val clients = SupabaseService.fetchClients(url, key).filter { keep("clients", it.id, unsynced) }
+            val pull = SupabaseService.fetchClients(url, key)
+            val clients = pull.clients.filter { keep("clients", it.id, unsynced) }
             if (clients.isNotEmpty()) database.clientDao().insertAll(clients)
+            // clientes de outros módulos baixados por versões anteriores: saem do aparelho
+            // (continuam intactos no servidor). Fica quem tem envio pendente ou equipamento, OS ou laudo no aparelho.
+            pull.otherModuleIds.filter { it !in unsynced }.forEach { id ->
+                if (database.clientDao().countLinks(id) == 0) database.clientDao().deleteClientById(id)
+            }
             clientsCount = clients.size
         } catch (e: Exception) {
             errors.add("Erro ao baixar clientes: ${e.message}")

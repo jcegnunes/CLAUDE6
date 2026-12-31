@@ -101,6 +101,10 @@ interface ClientDao {
 
     @Query("DELETE FROM clients WHERE id = :id")
     suspend fun deleteClientById(id: String)
+
+    /** Equipamentos, OS e laudos do aparelho ligados ao cliente. */
+    @Query("SELECT (SELECT COUNT(*) FROM equipment WHERE clientId = :id) + (SELECT COUNT(*) FROM service_orders WHERE clientId = :id) + (SELECT COUNT(*) FROM test_records WHERE clientId = :id)")
+    suspend fun countLinks(id: String): Int
 @Query("SELECT * FROM clients WHERE syncStatus != 'synced'")    suspend fun getUnsynced(): List<ClientEntity>    @Query("SELECT id FROM clients WHERE syncStatus != 'synced'")    suspend fun getUnsyncedIds(): List<String>    @Query("UPDATE clients SET syncStatus = :status WHERE id IN (:ids)")    suspend fun setSyncStatus(ids: List<String>, status: String)
 
     @Query("DELETE FROM clients")

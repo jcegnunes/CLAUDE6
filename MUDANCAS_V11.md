@@ -402,3 +402,4 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
 - `App.tsx` agora chama `setSessionModule` já na renderização.
 - Lista de ensaios (`TestsListView`): o filtro de empresas só lista os clientes do módulo aberto e os compartilhados.
 - Excluir um cliente já valia para todos os módulos (exclusão lógica no mesmo registro).
+- App Ensaios de EPI (Android nativo, `app-ensaios-epi`): não baixa mais os clientes de outros módulos (`payload.module` diferente de "ensaios"; sem marca continuam). No sync, os de outros módulos já baixados saem do celular, exceto os com envio pendente ou com equipamento, OS ou laudo no aparelho (no servidor nada muda). Arquivos: `SupabaseService.kt` (`fetchClients`, `isOtherModuleClientJson`), `DielectricRepository.kt` e `AppDatabase.kt` (`countLinks`).
