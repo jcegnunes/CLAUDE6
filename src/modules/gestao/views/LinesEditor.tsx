@@ -47,7 +47,33 @@ const LinesBlock: React.FC<{ kind: LineKind; lines: QuoteLine[]; all: QuoteLine[
         <span className="flex items-center gap-1.5"><Icon className="w-4 h-4" /> {info.title}</span>
         <span>Subtotal {money(subtotal)}</span>
       </div>
-      <div className="overflow-x-auto">
+      {/* celular: cada item vira um cartão com os campos empilhados (sem rolar para o lado) */}
+      <div className="md:hidden divide-y divide-slate-200">
+        {rows.map(l => (
+          <div key={l.id} className="p-2 space-y-2">
+            <label className="block">
+              <span className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Descrição</span>
+              {readOnly ? <span className="text-xs whitespace-pre-line">{l.descricao}</span> : <textarea className={`${inputCls} resize-y min-h-[4.5rem]`} rows={descRows(l.descricao)} value={l.descricao} onChange={e => set(l.id, { descricao: e.target.value })} placeholder={kind === 'servico' ? 'Descreva o serviço...' : 'Descreva o material...'} />}
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block"><span className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Un.</span>
+                {readOnly ? <span className="text-xs">{l.unidade}</span> : <input className={inputCls} value={l.unidade} onChange={e => set(l.id, { unidade: e.target.value })} />}</label>
+              <label className="block"><span className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Qtd.</span>
+                {readOnly ? <span className="text-xs">{l.quantidade}</span> : <NumberInput value={l.quantidade} step={0.5} min={0} onChange={n => set(l.id, { quantidade: n })} />}</label>
+              <label className="block"><span className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Custo unit.</span>
+                {readOnly ? <span className="text-xs text-slate-500">{money(l.custoUnitario)}</span> : <MoneyInput value={l.custoUnitario} onChange={n => set(l.id, { custoUnitario: n })} />}</label>
+              <label className="block"><span className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Preço unit.</span>
+                {readOnly ? <span className="text-xs">{money(l.precoUnitario)}</span> : <MoneyInput value={l.precoUnitario} onChange={n => set(l.id, { precoUnitario: n })} />}</label>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs">Total: <b>{money(lineTotal(l))}</b></span>
+              {!readOnly && (l.id !== NOVA || lines.length > 0) && <button type="button" className={btnIcon} onClick={() => onChange(all.filter(x => x.id !== l.id))} aria-label="Remover item"><Trash2 className="w-4 h-4" /></button>}
+            </div>
+          </div>
+        ))}
+        {rows.length === 0 && <p className="text-xs text-center text-slate-400 py-4">{info.empty}</p>}
+      </div>
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full min-w-[860px]">
           <thead>
             <tr>
@@ -79,7 +105,7 @@ const LinesBlock: React.FC<{ kind: LineKind; lines: QuoteLine[]; all: QuoteLine[
       {!readOnly && (
         <div className="flex flex-wrap gap-2 p-2 bg-slate-50 border-t border-slate-200">
           {kind === 'servico' && (
-            <select className={`${inputSm} w-72`} value="" onChange={e => {
+            <select className={`${inputSm} w-full sm:w-72`} value="" onChange={e => {
               const s = services.find(x => x.id === e.target.value);
               if (!s) return;
               const item = { serviceId: s.id, descricao: s.nome + (s.descricao ? ` — ${s.descricao}` : ''), unidade: s.unidade, quantidade: 1, precoUnitario: s.precoVenda, custoUnitario: directCost(s.costItems) };
@@ -114,7 +140,7 @@ export const LinesTotals: React.FC<{ lines: QuoteLine[]; desconto: number; onDes
   return (
     <div>
       <div className="flex justify-end">
-        <div className="w-80 text-xs space-y-1">
+        <div className="w-full sm:w-80 text-xs space-y-1">
           <div className="flex justify-between"><span className="text-slate-500">Total de serviços</span><span className="font-semibold">{money(t.servicos)}</span></div>
           <div className="flex justify-between"><span className="text-slate-500">Total de materiais</span><span className="font-semibold">{money(t.materiais)}</span></div>
           <div className="flex justify-between items-center gap-2"><span className="text-slate-500">Desconto (R$)</span>

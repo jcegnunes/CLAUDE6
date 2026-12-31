@@ -172,7 +172,29 @@ export const ServiceEditor: React.FC<{ initial: Partial<ServiceItem>; onClose: (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2">
           <h4 className="font-bold text-xs text-slate-800 mb-2">1. Custos diretos (por unidade de venda)</h4>
-          <div className="overflow-x-auto border border-slate-200 rounded-xl">
+          {/* celular: cada custo vira um cartão (sem rolar para o lado) */}
+          <div className="md:hidden border border-slate-200 rounded-xl divide-y divide-slate-200">
+            {items.map(i => (
+              <div key={i.id} className="p-2 space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="block col-span-2"><span className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Tipo</span>
+                    <select className={inputCls} value={i.kind} onChange={e => setItem(i.id, { kind: e.target.value as ExpenseKind })}>
+                      {(Object.keys(EXPENSE_KIND_LABEL) as ExpenseKind[]).map(k => <option key={k} value={k}>{EXPENSE_KIND_LABEL[k]}</option>)}
+                    </select></label>
+                  <label className="block col-span-2"><span className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Descrição</span><input className={inputCls} value={i.descricao} onChange={e => setItem(i.id, { descricao: e.target.value })} /></label>
+                  <label className="block"><span className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Un.</span><input className={inputCls} value={i.unidade} onChange={e => setItem(i.id, { unidade: e.target.value })} /></label>
+                  <label className="block"><span className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Qtd.</span><NumberInput value={i.quantidade} step={0.5} min={0} onChange={n => setItem(i.id, { quantidade: n })} /></label>
+                  <label className="block col-span-2"><span className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Custo unit.</span><MoneyInput value={i.custoUnitario} onChange={n => setItem(i.id, { custoUnitario: n })} /></label>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs">Total: <b>{money(costItemTotal(i))}</b></span>
+                  <button type="button" className={btnIcon} onClick={() => set({ costItems: items.filter(x => x.id !== i.id) })} aria-label="Remover"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              </div>
+            ))}
+            {items.length === 0 && <p className="text-xs text-center text-slate-400 py-5">Adicione os custos do serviço.</p>}
+          </div>
+          <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl">
             <table className="w-full min-w-[620px]">
               <thead><tr>
                 <th className={`${thCls} w-32`}>Tipo</th><th className={`${thCls} min-w-[180px]`}>Descrição</th><th className={`${thCls} w-20`}>Un.</th>
@@ -199,7 +221,7 @@ export const ServiceEditor: React.FC<{ initial: Partial<ServiceItem>; onClose: (
             </table>
           </div>
           <div className="flex flex-wrap gap-2 mt-2">
-            <select className={`${inputSm} w-60`} value="" onChange={e => {
+            <select className={`${inputSm} w-full sm:w-60`} value="" onChange={e => {
               const w = workers.find(x => x.id === e.target.value);
               if (w) add('mao_obra', { descricao: `${w.funcao} (${w.nome})`, custoUnitario: w.valorDiaria });
             }}>

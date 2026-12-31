@@ -97,9 +97,11 @@ export const DashboardView: React.FC = () => {
                 return (
                   <tr key={e.id} className="cursor-pointer hover:bg-slate-50" onClick={() => go('gestao_' + e.tipo)}>
                     <td className={`${tdCls} whitespace-nowrap`}>{dateBr(e.vencimento)}</td>
-                    <td className={tdCls}><div className="font-semibold truncate max-w-[180px]">{e.descricao}</div><div className="text-[10px] text-slate-500">{e.clientId ? clientName(e.clientId) : e.workerId ? workerName(e.workerId) : ''}</div></td>
-                    <td className={`${tdCls} text-right font-bold ${e.tipo === 'receber' ? 'text-blue-700' : 'text-red-700'}`}>{e.tipo === 'receber' ? '+' : '−'}{money(e.valor)}</td>
-                    <td className={tdCls}>{sit === 'vencido' ? <Badge color="red">Vencido</Badge> : sit === 'vence_hoje' ? <Badge color="amber">Hoje</Badge> : null}</td>
+                    <td className={tdCls}><div className="font-semibold truncate max-w-[110px] sm:max-w-[180px]">{e.descricao}</div><div className="text-[10px] text-slate-500">{e.clientId ? clientName(e.clientId) : e.workerId ? workerName(e.workerId) : ''}</div></td>
+                    <td className={`${tdCls} text-right font-bold whitespace-nowrap ${e.tipo === 'receber' ? 'text-blue-700' : 'text-red-700'}`}>{e.tipo === 'receber' ? '+' : '−'}{money(e.valor)}
+                      {/* celular: a situação vai embaixo do valor */}
+                      <div className="sm:hidden font-normal">{sit === 'vencido' ? <Badge color="red">Vencido</Badge> : sit === 'vence_hoje' ? <Badge color="amber">Hoje</Badge> : null}</div></td>
+                    <td className={`${tdCls} hidden sm:table-cell`}>{sit === 'vencido' ? <Badge color="red">Vencido</Badge> : sit === 'vence_hoje' ? <Badge color="amber">Hoje</Badge> : null}</td>
                   </tr>
                 );
               })}

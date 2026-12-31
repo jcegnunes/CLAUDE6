@@ -514,10 +514,10 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
               </div>
 
               {/* Card Footer with Stats and Quick Edit / Delete */}
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                 {isGestao ? (
                   // módulo Gestão: orçamentos do cliente (no lugar de EPIs e laudos)
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <div className="flex items-center gap-1.5 text-slate-600" title="Orçamentos do cliente">
                       <FileText className="w-3.5 h-3.5 text-blue-600" />
                       <span className="font-bold text-slate-900">{clientQuotes?.orcamentos || 0}</span> Orçamentos
@@ -541,7 +541,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
                 </div>
                 )}
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 ml-auto">
                   <button
                     type="button"
                     onClick={() => openEditModal(client)}
