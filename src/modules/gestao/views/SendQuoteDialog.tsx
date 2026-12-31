@@ -39,7 +39,6 @@ export const SendQuoteDialog: React.FC<{ quote: Quote; onClose: () => void; onCh
   const [msgZap, setMsgZap] = useState('');
   const [para, setPara] = useState(c?.email || '');
   const [msgMail, setMsgMail] = useState('');
-  const [copia, setCopia] = useState(true);
   const [busy, setBusy] = useState('');
   const nativo = typeof bridge()?.shareToWhatsApp === 'function';
   const [compartilha] = useState(canShareFiles);
@@ -96,7 +95,7 @@ export const SendQuoteDialog: React.FC<{ quote: Quote; onClose: () => void; onCh
     if (!para.trim()) { notify('Informe o e-mail do cliente.', 'error'); return; }
     setBusy('email');
     try {
-      const n = await sendQuoteEmail(q, { para, mensagem: msgMail, copiaEmpresa: copia });
+      const n = await sendQuoteEmail(q, { para, mensagem: msgMail, copiaEmpresa: false });
       atualizar(n);
       notify(`Proposta enviada por e-mail para ${para.trim()}.`);
     } catch (e) { notifyError(e, 'E-mail'); } finally { setBusy(''); }
@@ -133,7 +132,6 @@ export const SendQuoteDialog: React.FC<{ quote: Quote; onClose: () => void; onCh
               <Field label="E-mail do cliente"><input className={inputCls} type="email" value={para} onChange={e => setPara(e.target.value)} placeholder="cliente@empresa.com.br" /></Field>
               <Field label="Mensagem" className="md:col-span-2"><textarea className={inputCls} rows={3} value={msgMail} onChange={e => setMsgMail(e.target.value)} /></Field>
             </div>
-            <label className="flex items-center gap-2 text-xs text-slate-600 mt-2"><input type="checkbox" checked={copia} onChange={e => setCopia(e.target.checked)} /> Enviar cópia para mim</label>
             <p className="text-[11px] text-slate-500 mt-1">Sai do e-mail Google da empresa (Parâmetros da Gestão → E-mail de envio), com o resumo, o PDF anexado e o botão para assinar e aprovar. A resposta do cliente chega na sua caixa.</p>
             <div className="mt-2">
               <button type="button" className={btnPrimary} disabled={!temLink || busy === 'email'} title={temLink ? undefined : 'Precisa do link de aprovação (internet)'} onClick={enviarEmail}>
