@@ -779,6 +779,52 @@ public class MainActivity extends Activity {
             }
         }
 
+        /**
+         * Envia o arquivo pelo WhatsApp com a mensagem (texto com o link). Com o telefone,
+         * abre direto a conversa do contato; sem WhatsApp instalado, abre a escolha de apps.
+         */
+        @JavascriptInterface
+        public boolean shareToWhatsApp(String base64Data, String mimeType, String fileName, String text, String phone) {
+            try {
+                byte[] fileBytes = Base64.decode(base64Data, Base64.DEFAULT);
+                File cacheDir = new File(context.getCacheDir(), "shared_docs");
+                if (!cacheDir.exists()) cacheDir.mkdirs();
+                File tempFile = new File(cacheDir, fileName.replaceAll("[\\\\/:*?\"<>|]", "_"));
+                try (FileOutputStream fos = new FileOutputStream(tempFile)) {
+                    fos.write(fileBytes);
+                    fos.flush();
+                }
+                Uri contentUri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", tempFile);
+                String digits = phone == null ? "" : phone.replaceAll("\\D", "");
+                String[] packages = { "com.whatsapp", "com.whatsapp.w4b" };
+                for (String pkg : packages) {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType(mimeType);
+                    send.setPackage(pkg);
+                    send.putExtra(Intent.EXTRA_STREAM, contentUri);
+                    send.putExtra(Intent.EXTRA_TEXT, text);
+                    if (!digits.isEmpty()) send.putExtra("jid", digits + "@s.whatsapp.net");
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        context.startActivity(send);
+                        return true;
+                    } catch (android.content.ActivityNotFoundException ignored) {
+                        // tenta o próximo (WhatsApp Business) ou a escolha de apps
+                    }
+                }
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType(mimeType);
+                share.putExtra(Intent.EXTRA_STREAM, contentUri);
+                share.putExtra(Intent.EXTRA_TEXT, text);
+                share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(Intent.createChooser(share, "Enviar " + fileName));
+                return true;
+            } catch (Exception e) {
+                Log.e(TAG, "Erro ao enviar pelo WhatsApp", e);
+                return false;
+            }
+        }
+
         @JavascriptInterface
         public boolean shareBase64File(String base64Data, String mimeType, String fileName, String title) {
             try {

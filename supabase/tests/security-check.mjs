@@ -350,6 +350,44 @@ async function main() {
     ok(!rl.error && rl.rows[0].v?.status === 'cancelado' && rl.rows[0].v?.snapshot === null, 'link de aprovação: novo link cancela o anterior (e esconde a proposta)');
     rl = await as(db, anon, `SELECT public.jvm_gestao_link_responder('${tok2}', false, 'Carlos Cliente', '', '', null, 'não', 'teste') AS v`);
     ok(!!rl.error, 'link de aprovação: link cancelado NÃO aceita resposta');
+    // envio por e-mail: só link pendente da própria empresa, e-mail válido
+    const tok3 = tok2 + 'X';
+    const email = (t, p) => `SELECT public.jvm_gestao_link_email('${t}', '${p}') AS v`;
+    rl = await as(db, user(b), email(tok3, 'cliente@empresa.com.br'));
+    ok(!rl.error && rl.rows[0].v?.pdf === 'JVBERi0xLjQ=' && rl.rows[0].v?.para === 'cliente@empresa.com.br', `e-mail da proposta: empresa obtém a proposta do link pendente ${rl.error || ''}`);
+    rl = await as(db, user(b), email(tok3, 'nao-e-email'));
+    ok(!!rl.error, 'e-mail da proposta: e-mail inválido é recusado');
+    rl = await as(db, user(b), email(tok, 'cliente@empresa.com.br'));
+    ok(!!rl.error, 'e-mail da proposta: link já respondido NÃO envia');
+    rl = await as(db, user(a), email(tok3, 'cliente@empresa.com.br'));
+    ok(!!rl.error, 'e-mail da proposta: outra empresa NÃO envia o link');
+    rl = await as(db, anon, email(tok3, 'cliente@empresa.com.br'));
+    ok(!!rl.error, 'e-mail da proposta: anon NÃO envia');
+    rl = await as(db, user(b), `SELECT * FROM public.gestao_quote_emails`);
+    ok(!!rl.error, 'e-mail da proposta: registro de envios fechado (só pelas funções)');
+    ok(rl.error !== undefined && (await as(db, user(b), email(tok3, 'cliente@empresa.com.br'))).rows?.[0]?.v?.company === 'comp-2', 'e-mail da proposta: devolve a empresa do link para o servidor');
+    // e-mail de envio (Gmail): só o administrador cadastra; a senha nunca volta
+    const salvar = (e, sn) => `SELECT public.jvm_gestao_email_salvar('${e}', 'João', '${sn}') AS v`;
+    rl = await as(db, user(b), salvar('joao@empresa.com.br', 'abcd efgh ijkl mnop'));
+    ok(!!rl.error, 'e-mail de envio: administrativo NÃO cadastra (só o administrador)');
+    await db.exec(`UPDATE public.users SET role = 'admin' WHERE id = 'usr-b'`);
+    rl = await as(db, user(b), salvar('joao@empresa.com.br', 'senha-errada'));
+    ok(!!rl.error && /16 letras/.test(rl.error), 'e-mail de envio: recusa senha que não é senha de app do Google');
+    rl = await as(db, user(b), salvar('joao@empresa.com.br', 'abcd efgh ijkl mnop'));
+    ok(!rl.error && rl.rows[0].v?.temSenha === true && !JSON.stringify(rl.rows[0].v).includes('abcdefgh'), `e-mail de envio: administrador cadastra e a senha não volta ${rl.error || ''}`);
+    rl = await as(db, user(b), salvar('joao@empresa.com.br', ''));
+    ok(!rl.error && rl.rows[0].v?.temSenha === true, 'e-mail de envio: salvar sem senha mantém a gravada');
+    rl = await as(db, user(b), `SELECT * FROM public.gestao_email_config`);
+    ok(!!rl.error, 'e-mail de envio: tabela fechada (nem a empresa lê direto)');
+    rl = await as(db, user(b), `SELECT public.jvm_gestao_email_material('comp-2') AS v`);
+    ok(!!rl.error, 'e-mail de envio: usuário NÃO lê a senha (só o servidor)');
+    rl = await as(db, { role: 'service_role' }, `SELECT public.jvm_gestao_email_material('comp-2') AS v`);
+    ok(!rl.error && rl.rows[0].v?.senha === 'abcdefghijklmnop', `e-mail de envio: servidor lê a senha decifrada ${rl.error || ''}`);
+    rl = await as(db, user(a), `SELECT public.jvm_gestao_email_config() AS v`);
+    ok(!rl.error ? rl.rows[0].v?.email !== 'joao@empresa.com.br' : true, 'e-mail de envio: outra empresa não vê o cadastro');
+    rl = await as(db, user(b), `SELECT public.jvm_gestao_email_remover()`);
+    rl = await as(db, user(b), `SELECT public.jvm_gestao_email_config() AS v`);
+    ok(!rl.error && rl.rows[0].v === null, 'e-mail de envio: administrador remove o cadastro');
     await db.exec(`UPDATE public.users SET role = 'tecnico' WHERE id = 'usr-b'`);
   }
 

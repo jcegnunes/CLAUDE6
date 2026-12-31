@@ -11,11 +11,13 @@ vi.stubGlobal('localStorage', {
 } as Storage);
 
 // servidor simulado: respostas pendentes e tokens marcados como aplicados
-const server = { respostas: [] as unknown[], aplicados: [] as string[] };
+const server = { respostas: [] as unknown[], aplicados: [] as string[], emails: [] as Array<Record<string, unknown>> };
 vi.mock('../../../services/supabaseService', () => ({
   SupabaseService: {
     getSession: async () => ({}),
     getClient: () => ({
+      auth: { getSession: async () => ({ data: { session: { access_token: 'jwt' } } }) },
+      functions: { invoke: async (fn: string, o: { body: { para: string } }) => { server.emails.push({ fn, ...o.body }); return o.body.para.includes('falha') ? { data: { error: 'O servidor de e-mail recusou o envio: teste' }, error: null } : { data: { ok: true }, error: null }; } },
       rpc: async (fn: string, args: { p_token?: string }) => {
         if (fn === 'jvm_gestao_link_respostas') return { data: server.respostas.filter((r: any) => !server.aplicados.includes(r.token)), error: null };
         if (fn === 'jvm_gestao_link_aplicado') { server.aplicados.push(args.p_token!); return { data: true, error: null }; }
@@ -50,7 +52,7 @@ beforeEach(() => {
   __resetLocalStoreForTests();
   __resetCache();
   configureStore({ companyId: () => 'emp', userName: () => 'Teste' });
-  server.respostas = []; server.aplicados = [];
+  server.respostas = []; server.aplicados = []; server.emails = [];
 });
 
 describe('endereço e token do link', () => {
@@ -165,5 +167,37 @@ describe('PDF gera o link sozinho', () => {
     const { quoteForPdf } = await import('../quoteLink');
     const q = saveQuote({ ...novo(), linkAprovacao: undefined, status: 'cancelado' });
     expect(await quoteForPdf(q)).toEqual({ quote: q });
+  });
+});
+
+describe('enviar a proposta (WhatsApp / e-mail)', () => {
+  it('telefone no formato do WhatsApp', async () => {
+    const { whatsappPhone } = await import('../quoteLink');
+    expect(whatsappPhone('(61) 98530-0679')).toBe('5561985300679');
+    expect(whatsappPhone('+55 61 98530-0679')).toBe('5561985300679');
+    expect(whatsappPhone('')).toBe('');
+  });
+  it('mensagem com valor e link', async () => {
+    const { proposalMessage } = await import('../quoteLink');
+    const q = novo();
+    const m = proposalMessage(q, 'https://jvmlab.com.br/?aprovar=tok-1');
+    expect(m).toContain(q.numero);
+    expect(m).toMatch(/R\$\s?1\.000,00/);
+    expect(m).toContain('https://jvmlab.com.br/?aprovar=tok-1');
+  });
+  it('e-mail pelo servidor: registra o envio; erro do servidor aparece para o usuário', async () => {
+    vi.stubGlobal('fetch', async (url: string, o: { body: string; headers: Record<string, string> }) => {
+      const body = JSON.parse(o.body);
+      server.emails.push({ fn: url, auth: o.headers.Authorization, ...body });
+      return new Response(JSON.stringify(body.para.includes('falha') ? { error: 'Falha no envio pelo Google: teste' } : { ok: true }));
+    });
+    const { sendQuoteEmail } = await import('../quoteLink');
+    const q = saveQuote({ ...novo(), status: 'rascunho' });
+    const n = await sendQuoteEmail(q, { para: ' cliente@x.com ', mensagem: 'Olá', copiaEmpresa: true });
+    expect(server.emails[0]).toMatchObject({ fn: 'https://jvm-nfse.vercel.app/api/email', auth: 'Bearer jwt', action: 'enviar', token: 'tok-1', para: 'cliente@x.com', copiaEmpresa: true });
+    expect(n.enviosProposta?.[0]).toMatchObject({ canal: 'email', para: 'cliente@x.com' });
+    expect(n.status).toBe('enviado');
+    await expect(sendQuoteEmail(n, { para: 'falha@x.com', mensagem: '', copiaEmpresa: false })).rejects.toThrow(/Google/);
+    await expect(sendQuoteEmail({ ...n, linkAprovacao: undefined }, { para: 'a@x.com', mensagem: '', copiaEmpresa: false })).rejects.toThrow(/link/);
   });
 });

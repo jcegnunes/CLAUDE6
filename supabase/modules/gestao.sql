@@ -470,3 +470,148 @@ GRANT EXECUTE ON FUNCTION public.jvm_gestao_link_aplicado(TEXT) TO authenticated
 GRANT EXECUTE ON FUNCTION public.jvm_gestao_link_ver(TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.jvm_gestao_link_pdf(TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.jvm_gestao_link_responder(TEXT, BOOLEAN, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+
+-- =========================================================================
+-- Gestão: envio da proposta por e-mail (servidor Node "nfse-server", rota /api/email)
+-- A função do servidor não aceita conteúdo livre: só envia a proposta de um
+-- link de aprovação PENDENTE da própria empresa, com o PDF guardado no link.
+-- Cada envio fica registrado; limite de 40 e-mails por hora por empresa.
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.gestao_quote_emails (
+  id BIGSERIAL PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  token TEXT NOT NULL REFERENCES public.gestao_quote_links(token) ON DELETE CASCADE,
+  para TEXT NOT NULL,
+  enviado_por TEXT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_gestao_quote_emails_company ON public.gestao_quote_emails (company_id, criado_em);
+ALTER TABLE public.gestao_quote_emails ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.gestao_quote_emails FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.jvm_gestao_link_email(p_token TEXT, p_para TEXT)
+RETURNS JSON LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_company TEXT := public.jvm_my_company();
+  l public.gestao_quote_links%ROWTYPE;
+  v_para TEXT := lower(trim(COALESCE(p_para, '')));
+BEGIN
+  IF NOT public.jvm_gestao_nfse_pode() OR NOT public.jvm_can_write() THEN
+    RAISE EXCEPTION 'Sem acesso aos orçamentos da Gestão.' USING ERRCODE = '42501';
+  END IF;
+  IF v_para !~ '^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$' OR length(v_para) > 200 THEN
+    RAISE EXCEPTION 'E-mail do cliente inválido.' USING ERRCODE = '22023';
+  END IF;
+  SELECT * INTO l FROM public.gestao_quote_links WHERE token = p_token AND company_id = v_company;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Link de aprovação não encontrado.' USING ERRCODE = 'P0002';
+  END IF;
+  IF l.status <> 'pendente' OR l.expires_at < NOW() THEN
+    RAISE EXCEPTION 'O link de aprovação não está mais valendo: gere um novo.' USING ERRCODE = '22023';
+  END IF;
+  IF (SELECT count(*) FROM public.gestao_quote_emails WHERE company_id = v_company AND criado_em > NOW() - INTERVAL '1 hour') >= 40 THEN
+    RAISE EXCEPTION 'Limite de 40 e-mails por hora atingido. Tente mais tarde.' USING ERRCODE = '54000';
+  END IF;
+  INSERT INTO public.gestao_quote_emails (company_id, token, para, enviado_por) VALUES (v_company, l.token, v_para, auth.uid()::text);
+  RETURN json_build_object('numero', l.numero, 'snapshot', l.snapshot, 'pdf', l.pdf, 'docHash', l.doc_hash, 'expiraEm', l.expires_at, 'para', v_para, 'company', v_company);
+END $$;
+REVOKE ALL ON FUNCTION public.jvm_gestao_link_email(TEXT, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_link_email(TEXT, TEXT) TO authenticated;
+
+-- =========================================================================
+-- Gestão: e-mail de envio da empresa (Google Workspace / Gmail, por SMTP)
+-- O administrador cadastra o e-mail e a SENHA DE APP do Google; a senha fica
+-- criptografada (mesma chave do certificado A1) e NUNCA volta para a tela:
+-- só o servidor de envio (service_role) lê, para entrar no smtp.gmail.com.
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.gestao_email_config (
+  company_id TEXT PRIMARY KEY REFERENCES public.companies(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  nome TEXT,
+  password_enc BYTEA,
+  testado_em TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_by UUID
+);
+ALTER TABLE public.gestao_email_config ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.gestao_email_config FROM PUBLIC, anon, authenticated;
+
+-- Resumo (sem a senha)
+CREATE OR REPLACE FUNCTION public.jvm_gestao_email_config()
+RETURNS JSON LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE r public.gestao_email_config%ROWTYPE;
+BEGIN
+  IF NOT public.jvm_gestao_nfse_pode() THEN
+    RAISE EXCEPTION 'Sem acesso à Gestão.' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO r FROM public.gestao_email_config WHERE company_id = public.jvm_my_company();
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  RETURN json_build_object('email', r.email, 'nome', r.nome, 'temSenha', r.password_enc IS NOT NULL,
+    'testadoEm', r.testado_em, 'atualizadoEm', r.updated_at);
+END $$;
+
+-- Cadastrar/alterar (só o administrador). Senha vazia mantém a gravada.
+CREATE OR REPLACE FUNCTION public.jvm_gestao_email_salvar(p_email TEXT, p_nome TEXT, p_senha TEXT)
+RETURNS JSON LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_key TEXT := public.jvm_gestao_nfse_key();
+  v_email TEXT := lower(trim(COALESCE(p_email, '')));
+  v_senha TEXT := regexp_replace(COALESCE(p_senha, ''), '\s', '', 'g');
+BEGIN
+  IF NOT public.jvm_gestao_nfse_pode() OR NOT (public.jvm_is_admin() OR public.jvm_is_master()) THEN
+    RAISE EXCEPTION 'Somente o administrador cadastra o e-mail de envio.' USING ERRCODE = '42501';
+  END IF;
+  IF v_email !~ '^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$' OR length(v_email) > 200 THEN
+    RAISE EXCEPTION 'E-mail inválido.' USING ERRCODE = '22023';
+  END IF;
+  IF v_senha <> '' AND v_senha !~ '^[A-Za-z]{16}$' THEN
+    RAISE EXCEPTION 'A senha de app do Google tem 16 letras (ex.: abcd efgh ijkl mnop).' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO public.gestao_email_config AS c (company_id, email, nome, password_enc, testado_em, updated_at, updated_by)
+  VALUES (public.jvm_my_company(), v_email, NULLIF(trim(COALESCE(p_nome, '')), ''),
+          CASE WHEN v_senha = '' THEN NULL ELSE extensions.pgp_sym_encrypt(v_senha, v_key) END, NULL, NOW(), auth.uid())
+  ON CONFLICT (company_id) DO UPDATE SET
+    email = EXCLUDED.email, nome = EXCLUDED.nome,
+    password_enc = CASE WHEN v_senha = '' AND c.email = EXCLUDED.email THEN c.password_enc ELSE EXCLUDED.password_enc END,
+    testado_em = CASE WHEN v_senha = '' AND c.email = EXCLUDED.email THEN c.testado_em ELSE NULL END,
+    updated_at = NOW(), updated_by = auth.uid();
+  RETURN public.jvm_gestao_email_config();
+END $$;
+
+CREATE OR REPLACE FUNCTION public.jvm_gestao_email_remover()
+RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT public.jvm_gestao_nfse_pode() OR NOT (public.jvm_is_admin() OR public.jvm_is_master()) THEN
+    RAISE EXCEPTION 'Somente o administrador remove o e-mail de envio.' USING ERRCODE = '42501';
+  END IF;
+  DELETE FROM public.gestao_email_config WHERE company_id = public.jvm_my_company();
+END $$;
+
+-- E-mail + senha: SOMENTE o servidor de envio (service_role)
+CREATE OR REPLACE FUNCTION public.jvm_gestao_email_material(p_company TEXT)
+RETURNS JSON LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_key TEXT := public.jvm_gestao_nfse_key();
+  r public.gestao_email_config%ROWTYPE;
+BEGIN
+  SELECT * INTO r FROM public.gestao_email_config WHERE company_id = p_company;
+  IF NOT FOUND OR r.password_enc IS NULL THEN RETURN NULL; END IF;
+  RETURN json_build_object('email', r.email, 'nome', r.nome, 'senha', extensions.pgp_sym_decrypt(r.password_enc, v_key));
+END $$;
+
+-- O servidor marca o teste que deu certo
+CREATE OR REPLACE FUNCTION public.jvm_gestao_email_testado(p_company TEXT)
+RETURNS VOID LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
+  UPDATE public.gestao_email_config SET testado_em = NOW() WHERE company_id = p_company
+$$;
+
+REVOKE ALL ON FUNCTION public.jvm_gestao_email_config() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.jvm_gestao_email_salvar(TEXT, TEXT, TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.jvm_gestao_email_remover() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.jvm_gestao_email_material(TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.jvm_gestao_email_testado(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_email_config() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_email_salvar(TEXT, TEXT, TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_email_remover() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_email_material(TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_email_testado(TEXT) TO service_role;

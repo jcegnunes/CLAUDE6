@@ -10,7 +10,7 @@ import { APP_BASE_URL } from '../../config/validationPortalConfig';
 import { active, getSettings, host, setQuoteAndamento, setQuoteStatus, upsertRecord } from './repository';
 import { platformCompany } from './host.platform';
 import { quotePdf } from './pdf';
-import { dateBr, docTotals, paymentTermText, quoteExpiry } from './rules';
+import { dateBr, docTotals, money, paymentTermText, quoteExpiry } from './rules';
 import type { Quote, QuoteApprovalLink, QuoteClientApproval } from './types';
 
 /** O que o cliente vê na página (sem custos nem dados internos). */
@@ -195,4 +195,37 @@ export async function quoteForPdf(q: Quote): Promise<{ quote: Quote; aviso?: str
   } catch (e) {
     return { quote: q, aviso: `PDF sem o botão de assinatura: ${e instanceof Error ? e.message : String(e)}` };
   }
+}
+
+/** Mensagem padrão para o cliente (WhatsApp / e-mail). */
+export function proposalMessage(q: Quote, url?: string, comLink = true): string {
+  const c = host.findClient(q.clientId);
+  const total = docTotals(q.lines || [], q.descontoValor || 0).total;
+  const nome = (c?.responsavel || '').trim().split(/\s+/)[0];
+  const base = `Olá${nome ? `, ${nome}` : ''}! Segue a proposta ${q.numero}${q.titulo ? ` (${q.titulo})` : ''}, no valor de ${money(total)}.`;
+  return comLink && url ? `${base} Para conferir, assinar e aprovar online, acesse: ${url}` : `${base} Para assinar e aprovar online, use o botão na proposta.`;
+}
+
+/** Telefone do cliente no formato do WhatsApp (55 + DDD + número). */
+export function whatsappPhone(raw?: string): string {
+  const d = (raw || '').replace(/\D/g, '');
+  if (!d) return '';
+  return d.length <= 11 ? `55${d.replace(/^0+/, '')}` : d;
+}
+
+/** Registra o envio no orçamento (rascunho passa a "enviado"). */
+export function recordSend(q: Quote, canal: 'whatsapp' | 'email', para: string): Quote {
+  const envio = { canal, para, em: new Date().toISOString(), por: host.currentUser()?.name };
+  let out = upsertRecord('quotes', { ...q, enviosProposta: [...(q.enviosProposta || []), envio].slice(-30) });
+  if (out.status === 'rascunho') out = setQuoteStatus(out, 'enviado');
+  return out;
+}
+
+/** Envia a proposta pelo e-mail Google da empresa (servidor /api/email), com o PDF anexado. */
+export async function sendQuoteEmail(q: Quote, opts: { para: string; mensagem: string; copiaEmpresa: boolean }): Promise<Quote> {
+  const token = q.linkAprovacao?.status === 'pendente' ? q.linkAprovacao.token : '';
+  if (!token) throw new Error('Gere o link de aprovação antes de enviar o e-mail.');
+  const { callEmailServer } = await import('./emailSender');
+  await callEmailServer({ action: 'enviar', token, para: opts.para.trim(), mensagem: opts.mensagem, copiaEmpresa: opts.copiaEmpresa });
+  return recordSend(q, 'email', opts.para.trim());
 }

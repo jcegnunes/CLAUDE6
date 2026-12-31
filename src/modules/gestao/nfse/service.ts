@@ -90,6 +90,13 @@ export async function saveNfseCertificate(file: File, password: string, cnpjEmpr
 
 export const removeNfseCertificate = () => rpc<NfseServerConfig>('jvm_gestao_nfse_remover_certificado');
 
+/** Servidor Node.js da empresa na Vercel (NFS-e e e-mail das propostas), sem a rota. */
+export const DEFAULT_GESTAO_SERVER = 'https://jvm-nfse.vercel.app';
+export function gestaoServerBase(s: GestaoSettings = getSettings()): string {
+  const u = (nfseSettings(s).servidorUrl || '').trim().replace(/\/+$/, '').replace(/\/api\/nfse$/, '');
+  return u || DEFAULT_GESTAO_SERVER;
+}
+
 /** Endereço do servidor Node.js (Vercel); sem ele, tenta a Edge Function do Supabase. */
 export function nfseServerUrl(s: GestaoSettings = getSettings()): string {
   const u = (nfseSettings(s).servidorUrl || '').trim().replace(/\/+$/, '');

@@ -3,11 +3,11 @@ setlocal
 title Publicar servidor da NFS-e na Vercel
 cd /d "%~dp0"
 echo ==============================================================
-echo   Servidor da NFS-e (JVM 11) - publicar na Vercel
+echo   Servidor da NFS-e e do e-mail das propostas (JVM 11) - Vercel
 echo   Na 1a vez: faca login e aceite criar o projeto "jvm-nfse".
 echo ==============================================================
 echo.
-echo [1/3] Gerando api\nfse.mjs ...
+echo [1/3] Gerando api\nfse.mjs e api\email.mjs ...
 node build.mjs || goto :erro
 echo.
 echo [2/3] Conferindo o login na Vercel ...

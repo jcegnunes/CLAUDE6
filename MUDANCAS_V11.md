@@ -421,3 +421,12 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
 - Banco: tabela `gestao_quote_links` e funções `jvm_gestao_link_*` em `supabase/modules/gestao.sql` (precisa executar no Supabase). Testes: `security-check.mjs` (17 verificações) e `quoteLink.test.ts`.
 - Código: `src/modules/gestao/quoteLink.ts`, `views/QuoteLinkDialog.tsx`.
 - PDF da proposta (simplificada e completa) com link pendente: botão verde clicável **"Assinar e aprovar online"** acima da assinatura do cliente (e o endereço por extenso). O PDF enviado no link já sai com o botão; ao clicar, a página abre direto no formulário de assinatura (`#assinar`).
+
+## Gestão — enviar a proposta por WhatsApp e e-mail
+
+- Orçamento (lista e tela do orçamento) → botão **Enviar**: prepara o link de aprovação e o PDF (com o botão "Assinar e aprovar online").
+- **WhatsApp**: no APP abre a conversa do cliente com o PDF anexado e a mensagem; no navegador do celular, pela lista de compartilhar (com o PDF); no computador abre o WhatsApp Web com a mensagem e o link e baixa o PDF.
+- **E-mail pela conta Google da empresa**: Parâmetros da Gestão → **E-mail de envio** (só o administrador): e-mail do Google Workspace/Gmail + **senha de app** (criptografada; nunca volta para a tela) e botão "Enviar teste". O envio sai pelo SMTP do Google (smtp.gmail.com:465) no servidor da Vercel (`nfse-server`, rota `/api/email`): fica em Enviados e a resposta do cliente chega na caixa da empresa. Leva resumo, botão de assinatura e PDF anexado; cópia opcional para o remetente.
+- Banco: `gestao_email_config` e funções `jvm_gestao_email_*` (senha só para o servidor, service_role). Envio só de link pendente da própria empresa (`jvm_gestao_link_email`, limite de 40/hora, registro em `gestao_quote_emails`). Modelo do e-mail: `supabase/functions/_shared/propostaEmail.ts`.
+- Servidor: `nfse-server\publicar.bat` gera `api/nfse.mjs` e `api/email.mjs` e publica na Vercel (opcional `SITE_URL`, padrão https://jvmlab.com.br).
+- Histórico "Últimos envios" no orçamento (`enviosProposta`).

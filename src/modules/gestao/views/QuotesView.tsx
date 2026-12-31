@@ -7,6 +7,7 @@ import { NfseEmitDialog } from './NfseView';
 import { draftForQuote, nfseOfQuote, type EmissionDraft } from '../nfse/service';
 import { PurchaseOrderSection } from './PurchaseOrderSection';
 import { ClientApprovalBox, openQuotePdfWithLink, QuoteLinkDialog } from './QuoteLinkDialog';
+import { SendQuoteDialog } from './SendQuoteDialog';
 import { cancelQuoteLink, quoteChangedForClient } from '../quoteLink';
 import { active, approveQuote, clientName, quoteNfseCodes, quoteObjetivoSugerido, serviceFromQuote, duplicateQuote, newQuoteDraft, quoteSale, removeRecord, saveQuote, setQuoteAndamento, setQuoteStatus, sheetForQuote } from '../repository';
 import { andamentoOf, bloqueado, mudarStatus } from './quoteStatusActions';
@@ -54,6 +55,8 @@ export const QuotesView: React.FC = () => {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
   const [editing, setEditing] = useState<Partial<Quote> | null>(null);
+  // enviar a proposta (WhatsApp / e-mail) direto da lista
+  const [sending, setSending] = useState<Quote | null>(null);
   const [sheetEditing, setSheetEditing] = useState<PricingSheet | null>(null);
   const [nfse, setNfse] = useState<EmissionDraft | null>(null);
   const emitir = async (x: Quote) => { const d = await quoteNfseDraft(x); if (d) setNfse(d); };
@@ -93,6 +96,7 @@ export const QuotesView: React.FC = () => {
 
   return (
     <div>
+      {sending && <SendQuoteDialog quote={sending} onClose={() => setSending(null)} onChange={setSending} />}
       <PageHeader title="Orçamentos" subtitle="Propostas comerciais com itens do catálogo, margem e PDF para o cliente."
         actions={<button type="button" className={btnPrimary} onClick={() => setEditing(newQuoteDraft())}><Plus className="w-4 h-4" /> Novo orçamento</button>} />
 
@@ -146,7 +150,7 @@ export const QuotesView: React.FC = () => {
                   <button type="button" className={btnIcon} title={sheetForQuote(x.id) ? 'Editar na planilha de precificação' : 'Editar'} onClick={() => edit(x)}>{sheetForQuote(x.id) ? <FileSpreadsheet className="w-4 h-4 text-emerald-700" /> : <Pencil className="w-4 h-4" />}</button>
                   {podeEmitir(x) && <button type="button" className={btnIcon} title={nfseLabel(x) || 'Emitir NFS-e deste orçamento'} onClick={() => emitir(x)}><ReceiptText className={`w-4 h-4 ${nfseLabel(x) ? 'text-emerald-600' : ''}`} /></button>}
                   <button type="button" className={btnIcon} title="Duplicar" onClick={() => { duplicateQuote(x); notify('Orçamento duplicado.'); }}><Copy className="w-4 h-4" /></button>
-                  {x.status === 'rascunho' && <button type="button" className={btnIcon} title="Marcar como enviado" onClick={() => { setQuoteStatus(x, 'enviado'); notify('Marcado como enviado.'); }}><Send className="w-4 h-4" /></button>}
+                  {x.status !== 'cancelado' && x.status !== 'recusado' && !x.aprovacaoCliente && <button type="button" className={btnIcon} title="Enviar ao cliente (WhatsApp ou e-mail)" onClick={() => setSending(x)}><Send className="w-4 h-4 text-emerald-700" /></button>}
                   {['rascunho', 'enviado'].includes(x.status) && <>
                     <button type="button" className={`${btnIcon} text-emerald-600`} title="Aprovar" onClick={() => approve(x)}><CheckCircle2 className="w-4 h-4" /></button>
                     <button type="button" className={`${btnIcon} text-red-600`} title="Reprovado pelo cliente" onClick={() => { void mudarStatus(x, 'reprovado'); }}><XCircle className="w-4 h-4" /></button>
@@ -193,6 +197,7 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
   const [toCatalog, setToCatalog] = useState<Partial<ServiceItem> | null>(null);
   // link de aprovação (o cliente assina e aprova pelo link)
   const [linkFor, setLinkFor] = useState<Quote | null>(null);
+  const [sendFor, setSendFor] = useState<Quote | null>(null);
   const saveToCatalog = () => {
     const lines = (q.lines || []).filter(l => !lineVazia(l));
     if (!lines.length) { notify('Inclua ao menos um item para salvar no catálogo.', 'error'); return; }
@@ -227,12 +232,14 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
         {q.id && <button type="button" className={btnSecondary} title="PDF da proposta, com o botão para o cliente assinar e aprovar online" onClick={() => { const s = q.status === 'aprovado' ? (q as Quote) : save(); if (s) openQuotePdfWithLink(s, setQ).catch(e => notifyError(e, 'PDF')); }}><FileDown className="w-4 h-4" /> PDF</button>}
         {q.id && podeEmitir(q as Quote) && <button type="button" className={btnSecondary} title={nfseLabel(q as Quote) || undefined} onClick={() => { const s = save(); if (s) onEmitNfse(s); }}><ReceiptText className="w-4 h-4" /> Emitir NFS-e</button>}
         <button type="button" className={btnSecondary} title="Cria um serviço no catálogo (Parâmetros da Gestão → Catálogo de serviços) com os itens, custos e o valor deste orçamento" onClick={saveToCatalog}><BookmarkPlus className="w-4 h-4" /> Salvar no catálogo</button>
+        {q.status !== 'cancelado' && q.status !== 'recusado' && !q.aprovacaoCliente && <button type="button" className={btnSecondary} title="Enviar ao cliente por WhatsApp ou e-mail, com o PDF e o link para assinar" onClick={() => { const s = q.status === 'aprovado' ? (q as Quote) : save(); if (s) setSendFor(s); }}><Send className="w-4 h-4" /> Enviar</button>}
         {q.status !== 'cancelado' && <button type="button" className={btnSecondary} title="O cliente assina e aprova a proposta pelo link" onClick={() => { const s = q.status === 'aprovado' && q.id ? (q as Quote) : save(); if (s) setLinkFor(s); }}><Link2 className="w-4 h-4" /> Link de aprovação</button>}
         <button type="button" className={btnPrimary} onClick={save}>Salvar</button>
         {q.status !== 'aprovado' && q.status !== 'recusado' && <button type="button" className={btnSuccess} onClick={() => { const s = save(); if (s) onApprove(s); }}><CheckCircle2 className="w-4 h-4" /> Salvar e aprovar</button>}
       </>}>
       {toCatalog && <ServiceEditor initial={toCatalog} onClose={() => setToCatalog(null)} />}
       {linkFor && <QuoteLinkDialog quote={linkFor} onClose={() => setLinkFor(null)} onChange={setQ} />}
+      {sendFor && <SendQuoteDialog quote={sendFor} onClose={() => setSendFor(null)} onChange={setQ} />}
       {q.id && <ClientApprovalBox q={q as Quote} />}
       {q.linkAprovacao?.status === 'pendente' && !q.aprovacaoCliente && <div className="mb-3 p-2 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800">Link de aprovação enviado: aguardando o cliente assinar (válido até {dateBr(q.linkAprovacao.expiraEm)}). Mudar itens, valores ou condições cancela o link.</div>}
       {newClient && <PlatformClientForm onClose={() => setNewClient(false)} onSaved={c => set({ clientId: c.id })} />}

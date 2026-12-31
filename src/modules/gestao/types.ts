@@ -303,6 +303,8 @@ export interface Quote extends BaseRecord {
   linkAprovacao?: QuoteApprovalLink;
   /** resposta do cliente pelo link: aprovação assinada ou recusa */
   aprovacaoCliente?: QuoteClientApproval;
+  /** envios da proposta ao cliente (WhatsApp, e-mail) */
+  enviosProposta?: Array<{ canal: 'whatsapp' | 'email'; para: string; em: string; por?: string }>;
 }
 
 /** Link de aprovação do orçamento (a proposta fica congelada no servidor). */
