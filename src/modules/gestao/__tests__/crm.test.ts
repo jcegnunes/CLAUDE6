@@ -161,7 +161,7 @@ describe('funil: ordenar por data e mês', () => {
 });
 
 describe('PDF do calendário', () => {
-  it('gera o mês em A4 deitado com os compromissos', async () => {
+  it('gera o mês em A5 deitado com os compromissos', async () => {
     const { calendarPdf } = await import('../calendarPdf');
     const tasks = [
       { id: 't1', titulo: 'Ensaio luvas', vencimento: '2026-12-10', hora: '09:00', cor: 'azul' },
@@ -170,6 +170,7 @@ describe('PDF do calendário', () => {
     ] as never[];
     const doc = calendarPdf('2026-12', tasks, { responsavel: 'Fulano' });
     expect(doc.getNumberOfPages()).toBe(1);
+    expect(Math.round(doc.internal.pageSize.getWidth())).toBe(210);
     expect(doc.internal.pageSize.getWidth()).toBeGreaterThan(doc.internal.pageSize.getHeight());
     const txt = doc.output();
     expect(txt).toContain('Dezembro 2026');

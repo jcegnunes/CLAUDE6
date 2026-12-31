@@ -44,7 +44,7 @@ export const TasksView: React.FC = () => {
             <button type="button" className={`px-3 py-2 text-xs font-semibold inline-flex items-center gap-1 ${vista === 'lista' ? 'bg-slate-800 text-white' : 'bg-white text-slate-700'}`} onClick={() => setVista('lista')}><List className="w-4 h-4" /> Lista</button>
           </div>
           {vista === 'calendario' && (
-            <button type="button" className={btnSecondary} title="Gera o PDF do mês mostrado no calendário (A4 deitado)"
+            <button type="button" className={btnSecondary} title="Gera o PDF do mês mostrado no calendário (A5 deitado)"
               onClick={() => { const [y, m] = mes.split('-').map(Number); openPdf(calendarPdf(mes, doCalendario, { responsavel: resp || undefined }), `Calendario-${MONTH_NAMES[m - 1]}-${y}.pdf`); }}>
               <FileDown className="w-4 h-4" /> PDF do mês
             </button>
