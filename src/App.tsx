@@ -28,22 +28,23 @@ import { requestServiceOrderInspection, requestServiceOrderReport, requestNewIns
 const IS_SPDA_APP = APP_TARGET === 'spda';
 
 /** Motivo exato de o usuário não entrar no APP JVM SPDA, e como liberar. */
-function spdaAccessProblem(user: User): string {
+function spdaAccessProblem(user: User, moduleId = APP_ONLY_MODULE || 'spda'): string {
   const info = DielectricStorageService.getCompanyInfo();
   const company = DielectricStorageService.getActiveCompany()?.name || 'a empresa';
-  if (!isModuleEnabled(info, 'spda')) {
-    return `O módulo SPDA está desligado para ${company}. Um administrador da empresa liga em Configurações & Backup → Módulos do sistema (plataforma web).`;
+  const labels: Record<string, string> = { ensaios: 'Ensaios de EPI', treinamentos: 'Treinamentos', spda: 'SPDA', gestao: 'Gestão' };
+  const nome = labels[moduleId] || moduleId;
+  if (!isModuleEnabled(info, moduleId)) {
+    return `O módulo ${nome} está desligado para ${company}. Um administrador da empresa liga em Configurações & Backup → Módulos do sistema (plataforma web).`;
   }
-  const mod = PLATFORM_MODULES.find(m => m.id === 'spda');
+  const mod = PLATFORM_MODULES.find(m => m.id === moduleId);
   if (mod && !mod.roles.includes(user.role)) {
-    return `O perfil do usuário ${user.name} (${user.role}) não tem acesso ao SPDA. Um administrador muda o perfil em Configurações & Backup → Usuários.`;
+    return `O perfil do usuário ${user.name} (${user.role}) não tem acesso ao módulo ${nome}. Um administrador muda o perfil em Configurações & Backup → Usuários.`;
   }
-  if (!canUseModule(user, 'spda')) {
-    const labels: Record<string, string> = { ensaios: 'Ensaios de EPI', treinamentos: 'Treinamentos', spda: 'SPDA', gestao: 'Gestão' };
+  if (!canUseModule(user, moduleId)) {
     const liberados = (user.allowedModules || []).map(m => labels[m] || m).join(' + ') || 'nenhum módulo';
-    return `O cadastro de ${user.name} libera só: ${liberados}. Um administrador marca o módulo SPDA para este usuário em Configurações & Backup → Usuários (plataforma web).`;
+    return `O cadastro de ${user.name} libera só: ${liberados}. Um administrador marca o módulo ${nome} para este usuário em Configurações & Backup → Usuários (plataforma web).`;
   }
-  return `O usuário ${user.name} não tem o módulo SPDA liberado. Peça ao administrador para liberar na plataforma.`;
+  return `O usuário ${user.name} não tem o módulo ${nome} liberado. Peça ao administrador para liberar na plataforma.`;
 }
 
 // Telas carregadas sob demanda (arquivos separados)
@@ -512,7 +513,7 @@ export default function App() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6">
         <div className="max-w-sm w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-3 text-center">
-          <h1 className="text-lg font-black text-slate-900">Sem acesso ao módulo SPDA</h1>
+          <h1 className="text-lg font-black text-slate-900">Sem acesso ao módulo {APP_ONLY_MODULE === 'gestao' ? 'Gestão' : 'SPDA'}</h1>
           <p className="text-sm text-slate-600">{spdaAccessProblem(currentUser)}</p>
           <p className="text-[11px] text-slate-500">Depois de liberado na plataforma web, toque em Sair e entre de novo.</p>
           <button type="button" onClick={handleLogout} className="w-full rounded-xl bg-[#0A2540] text-white font-bold py-2.5">Sair</button>

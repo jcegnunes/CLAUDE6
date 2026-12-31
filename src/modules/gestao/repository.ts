@@ -302,6 +302,15 @@ export function saveQuote(q: Partial<Quote>): Quote {
   const data = { ...q };
   // a tela pode ter a versão de antes do vínculo com a oportunidade: mantém o vínculo gravado
   if (!data.opportunityId && data.id) data.opportunityId = getCollection('quotes').find(x => x.id === data.id)?.opportunityId;
+  // resposta do cliente pelo link chegou com o orçamento aberto na tela: a versão da tela não apaga a resposta
+  const gravado = data.id ? getCollection('quotes').find(x => x.id === data.id) : undefined;
+  if (gravado?.aprovacaoCliente && gravado.aprovacaoCliente.token !== data.aprovacaoCliente?.token) {
+    data.aprovacaoCliente = gravado.aprovacaoCliente;
+    data.linkAprovacao = gravado.linkAprovacao;
+    if (gravado.status === 'aprovado' || gravado.status === 'recusado') {
+      Object.assign(data, { status: gravado.status, saleId: gravado.saleId, statusHistory: gravado.statusHistory, motivoPerda: gravado.motivoPerda, motivoPerdaObs: gravado.motivoPerdaObs });
+    }
+  }
   if (!data.numero) data.numero = nextNumber('orcamento');
   if (!data.statusHistory?.length) data.statusHistory = [{ status: data.status || 'rascunho', at: new Date().toISOString(), by: host.currentUser()?.name }];
   const saved = upsertRecord('quotes', data);

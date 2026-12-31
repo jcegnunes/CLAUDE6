@@ -6,6 +6,7 @@
  */
 import type { Attachment } from './types';
 import { newId } from './rules';
+import { openBlob } from './fileOut';
 
 const DB = 'jvm_gestao_files';
 const STORE = 'files';
@@ -52,14 +53,7 @@ export async function deleteAttachment(id: string): Promise<void> {
 export async function openAttachment(a: Attachment): Promise<void> {
   const blob = await getAttachment(a.id);
   if (!blob) throw new Error('Arquivo não encontrado neste navegador (foi anexado em outro computador ou os dados do site foram limpos).');
-  const url = URL.createObjectURL(new Blob([blob], { type: a.tipo }));
-  const viewable = /^(application\/pdf|image\/)/.test(a.tipo);
-  const win = viewable ? window.open(url, '_blank') : null;
-  if (!win) {
-    const link = document.createElement('a');
-    link.href = url; link.download = a.nome; link.click();
-  }
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  await openBlob(new Blob([blob], { type: a.tipo }), a.nome);
 }
 
 export const sizeLabel = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);

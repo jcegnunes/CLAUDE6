@@ -1,0 +1,134 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mem: Record<string, string> = {};
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => (k in mem ? mem[k] : null),
+  setItem: (k: string, v: string) => { mem[k] = String(v); },
+  removeItem: (k: string) => { delete mem[k]; },
+  clear: () => { Object.keys(mem).forEach(k => delete mem[k]); },
+  key: (i: number) => Object.keys(mem)[i] ?? null,
+  get length() { return Object.keys(mem).length; }
+} as Storage);
+
+// servidor simulado: respostas pendentes e tokens marcados como aplicados
+const server = { respostas: [] as unknown[], aplicados: [] as string[] };
+vi.mock('../../../services/supabaseService', () => ({
+  SupabaseService: {
+    getSession: async () => ({}),
+    getClient: () => ({
+      rpc: async (fn: string, args: { p_token?: string }) => {
+        if (fn === 'jvm_gestao_link_respostas') return { data: server.respostas.filter((r: any) => !server.aplicados.includes(r.token)), error: null };
+        if (fn === 'jvm_gestao_link_aplicado') { server.aplicados.push(args.p_token!); return { data: true, error: null }; }
+        return { data: null, error: { message: `função ${fn} não simulada` } };
+      }
+    })
+  }
+}));
+
+import { __resetCache, configureStore } from '../store';
+import { __resetLocalStoreForTests } from '../../../services/localStore';
+import { active, saveQuote } from '../repository';
+import { applyLinkResponses, approvalUrl, linkBaseUrl, newLinkToken, quoteChangedForClient } from '../quoteLink';
+import { docValido } from '../../../views/QuoteApprovalPage';
+import type { Quote } from '../types';
+
+const novo = (p: Partial<Quote> = {}) => saveQuote({
+  clientId: 'c1', titulo: 'SPDA', dataEmissao: '2026-12-20', validadeDias: 30, status: 'enviado', descontoValor: 0,
+  lines: [{ id: 'l1', tipo: 'servico', descricao: 'Instalação', quantidade: 1, precoUnitario: 1000, custoUnitario: 400 }] as Quote['lines'],
+  linkAprovacao: { token: 'tok-1', url: 'x', criadoEm: '2026-12-20T10:00:00Z', expiraEm: '2027-01-19', docHash: 'h', status: 'pendente' },
+  ...p
+} as Partial<Quote>);
+
+const resposta = (quoteId: string, status: 'aprovado' | 'recusado', token = 'tok-1') => ({
+  token, quoteId, numero: 'ORC', status, nome: 'Maria Cliente', documento: '52998224725', email: 'm@x.com',
+  assinatura: 'data:image/png;base64,AAAA', motivo: status === 'recusado' ? 'Preço' : '', ip: '1.2.3.4',
+  navegador: 'teste', respondidoEm: '2026-12-21T12:00:00Z', docHash: 'h'
+});
+
+beforeEach(() => {
+  Object.keys(mem).forEach(k => delete mem[k]);
+  __resetLocalStoreForTests();
+  __resetCache();
+  configureStore({ companyId: () => 'emp', userName: () => 'Teste' });
+  server.respostas = []; server.aplicados = [];
+});
+
+describe('endereço e token do link', () => {
+  it('no APP (Android) e em outros endereços usa o site; no site e em localhost usa o próprio endereço', () => {
+    expect(linkBaseUrl({ protocol: 'https:', hostname: 'appassets.androidplatform.net', origin: 'https://appassets.androidplatform.net' })).toBe('https://jvmlab.com.br');
+    expect(linkBaseUrl({ protocol: 'https:', hostname: 'www.jvmlab.com.br', origin: 'https://www.jvmlab.com.br' })).toBe('https://www.jvmlab.com.br');
+    expect(linkBaseUrl({ protocol: 'http:', hostname: 'localhost', origin: 'http://localhost:3040' })).toBe('http://localhost:3040');
+    expect(approvalUrl('abc', 'https://jvmlab.com.br/')).toBe('https://jvmlab.com.br/?aprovar=abc');
+  });
+  it('token aleatório no formato aceito pelo banco', () => {
+    const t = newLinkToken();
+    expect(t).toMatch(/^[A-Za-z0-9_-]{32,80}$/);
+    expect(newLinkToken()).not.toBe(t);
+  });
+});
+
+describe('mudança da proposta depois do envio', () => {
+  it('itens, valores e condições contam; status e anotações internas não', () => {
+    const q = novo();
+    expect(quoteChangedForClient(q, { descontoValor: 50 })).toBe(true);
+    expect(quoteChangedForClient(q, { prazoExecucao: '10 dias' })).toBe(true);
+    expect(quoteChangedForClient(q, { status: 'enviado' })).toBe(false);
+    expect(quoteChangedForClient(q, { ...q })).toBe(false);
+  });
+});
+
+describe('CPF/CNPJ na página do cliente', () => {
+  it('confere os dígitos', () => {
+    expect(docValido('529.982.247-25')).toBe(true);
+    expect(docValido('529.982.247-24')).toBe(false);
+    expect(docValido('11.222.333/0001-81')).toBe(true);
+    expect(docValido('11.111.111/1111-11')).toBe(false);
+    expect(docValido('123')).toBe(false);
+  });
+});
+
+describe('resposta do cliente volta sozinha', () => {
+  it('aprovado: orçamento aprovado com a obra e a assinatura registrada', async () => {
+    const q = novo();
+    server.respostas = [resposta(q.id, 'aprovado')];
+    const avisos: string[] = [];
+    expect(await applyLinkResponses(x => avisos.push(x.numero))).toBe(1);
+    const atual = active('quotes').find(x => x.id === q.id)!;
+    expect(atual.status).toBe('aprovado');
+    expect(atual.saleId).toBeTruthy();
+    expect(active('sales').some(s => s.id === atual.saleId)).toBe(true);
+    expect(atual.aprovacaoCliente).toMatchObject({ decisao: 'aprovado', nome: 'Maria Cliente', ip: '1.2.3.4', assinatura: 'data:image/png;base64,AAAA' });
+    expect(atual.linkAprovacao?.status).toBe('aprovado');
+    expect(server.aplicados).toEqual(['tok-1']);
+    expect(avisos).toEqual([q.numero]);
+    // já aplicada: não aplica de novo
+    expect(await applyLinkResponses()).toBe(0);
+  });
+
+  it('recusado: orçamento reprovado com o motivo do cliente', async () => {
+    const q = novo();
+    server.respostas = [resposta(q.id, 'recusado')];
+    await applyLinkResponses();
+    const atual = active('quotes').find(x => x.id === q.id)!;
+    expect(atual.status).toBe('recusado');
+    expect(atual.motivoPerdaObs).toContain('Preço');
+    expect(atual.aprovacaoCliente?.decisao).toBe('recusado');
+  });
+
+  it('orçamento que ainda não está no aparelho fica para a próxima vez', async () => {
+    server.respostas = [resposta('nao-existe', 'aprovado')];
+    expect(await applyLinkResponses()).toBe(0);
+    expect(server.aplicados).toEqual([]);
+  });
+
+  it('salvar a tela aberta (versão antiga) não apaga a aprovação que chegou', async () => {
+    const q = novo();
+    const naTela = { ...q };
+    server.respostas = [resposta(q.id, 'aprovado')];
+    await applyLinkResponses();
+    const salvo = saveQuote({ ...naTela, observacoes: 'nota interna' });
+    expect(salvo.status).toBe('aprovado');
+    expect(salvo.aprovacaoCliente?.nome).toBe('Maria Cliente');
+    expect(salvo.saleId).toBeTruthy();
+  });
+});

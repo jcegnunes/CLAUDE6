@@ -11,6 +11,10 @@ android-spda/app/build/
 android-spda/build/
 android-spda/.gradle/
 android-spda/app/src/main/assets/www/
+android-gestao/app/build/
+android-gestao/build/
+android-gestao/.gradle/
+android-gestao/app/src/main/assets/www/
 
 # App de Ensaios de EPI (Android)
 app-ensaios-epi/app/build/

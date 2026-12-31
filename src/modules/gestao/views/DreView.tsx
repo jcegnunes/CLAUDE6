@@ -4,7 +4,8 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronRight as Arrow, Download
 import { active } from '../repository';
 import { buildDre, DRE_GROUP_LABEL, money, monthLabel, pct, round2, todayIso, type DreRow } from '../rules';
 import type { DreGroup } from '../types';
-import { btnIcon, btnSecondary, cardCls, PageHeader, StatCard, useGestaoData } from './ui';
+import { btnIcon, btnSecondary, cardCls, notifyError, PageHeader, StatCard, useGestaoData } from './ui';
+import { downloadBlob } from '../fileOut';
 import { go } from '../nav';
 import { openParametros } from './SettingsView';
 import { SimplesCard } from './SimplesCard';
@@ -38,11 +39,7 @@ export const DreView: React.FC = () => {
     grp('custo', '(−)'); add(dre.lucroBruto, '= '); grp('despesa', '(−)'); add(dre.resultadoOperacional, '= ');
     grp('receita_financeira', '(+)'); add(dre.resultado, '= ');
     const csv = '﻿' + lines.map(l => l.map(c => `"${c.replace(/"/g, '""')}"`).join(';')).join('\r\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = `DRE-${ano}-${regime}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `DRE-${ano}-${regime}.csv`).catch(e => notifyError(e, 'CSV'));
   };
 
   const cell = (v: number, i: number, strong?: boolean, neg?: boolean) => (

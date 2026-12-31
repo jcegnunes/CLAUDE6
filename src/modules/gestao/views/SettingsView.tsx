@@ -9,6 +9,7 @@ import { NfseSettingsCard } from './NfseSettingsCard';
 import { ProposalSettingsCard } from './ProposalSettingsCard';
 import { ErpSettingsCard } from './ErpSettingsCard';
 import { RhSettingsCard } from './RhSettingsCard';
+import { downloadBlob } from '../fileOut';
 import { REGISTER_TABS, RegistersView, type RegisterTab } from './RegistersView';
 import { go } from '../nav';
 
@@ -62,11 +63,7 @@ const ParametrosPanel: React.FC = () => {
       } catch (e) { notifyError(e, 'Os anexos não entraram no backup'); }
     }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `backup-gestao-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    await downloadBlob(blob, `backup-gestao-${new Date().toISOString().slice(0, 10)}.json`);
   };
 
   const doImport = async (file: File) => {

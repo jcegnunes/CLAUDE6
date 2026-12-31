@@ -39,6 +39,14 @@ initLocalStore([...MANAGED_STORAGE_KEYS, ...MODULE_STORAGE_KEYS])
   })
   .then(async ok => {
     if (!ok) return;
+    // link de aprovação do orçamento (cliente, sem login): só a página de aprovação
+    const aprovar = new URLSearchParams(window.location.search).get('aprovar');
+    if (aprovar) {
+      const { QuoteApprovalPage } = await import('./views/QuoteApprovalPage');
+      createRoot(document.getElementById('root')!).render(<StrictMode><QuoteApprovalPage token={aprovar} /></StrictMode>);
+      stopBootWatchdog();
+      return;
+    }
     const { default: App } = await import('./App.tsx');
     createRoot(document.getElementById('root')!).render(
       <StrictMode>

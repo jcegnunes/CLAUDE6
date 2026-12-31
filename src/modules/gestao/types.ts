@@ -299,6 +299,37 @@ export interface Quote extends BaseRecord {
   /** % de comissão deste orçamento (vazio = do vendedor ou padrão) */
   comissaoPct?: number;
   statusHistory: Array<{ status: QuoteStatus; at: string; by?: string }>;
+  /** link de aprovação enviado ao cliente (o último) */
+  linkAprovacao?: QuoteApprovalLink;
+  /** resposta do cliente pelo link: aprovação assinada ou recusa */
+  aprovacaoCliente?: QuoteClientApproval;
+}
+
+/** Link de aprovação do orçamento (a proposta fica congelada no servidor). */
+export interface QuoteApprovalLink {
+  token: string;
+  url: string;
+  criadoEm: string;
+  expiraEm: string;
+  /** SHA-256 da proposta enviada (resumo + PDF) */
+  docHash: string;
+  status: 'pendente' | 'aprovado' | 'recusado' | 'cancelado';
+}
+
+/** Resposta do cliente pelo link (registro da assinatura eletrônica). */
+export interface QuoteClientApproval {
+  decisao: 'aprovado' | 'recusado';
+  nome: string;
+  documento?: string;
+  email?: string;
+  /** imagem PNG (data URL) da assinatura feita na tela */
+  assinatura?: string;
+  motivo?: string;
+  ip?: string;
+  navegador?: string;
+  em: string;
+  docHash: string;
+  token: string;
 }
 
 export type SaleStatus = 'aberta' | 'em_execucao' | 'aguardando_pagamento' | 'concluida' | 'cancelada';

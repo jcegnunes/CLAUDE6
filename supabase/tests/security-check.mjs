@@ -305,6 +305,54 @@ async function main() {
   ok(!r.error && r.rows.length === 0, 'usuário só de Ensaios NÃO enxerga as inspeções SPDA');
   await db.exec(`UPDATE public.users SET allowed_modules = NULL WHERE id = 'usr-b'`);
 
+  // ------------------------------------- Gestão: aprovação do orçamento por link
+  {
+    const tok = 'TokAprovacao0123456789abcdefABCDEF';
+    const criar = t => `SELECT public.jvm_gestao_link_criar('${t}', 'q-1', 'ORC-2026-0001', '{"cliente":"Cliente 2","total":1500}'::jsonb, 'JVBERi0xLjQ=', now() + interval '10 days') AS v`;
+    let rl = await as(db, user(b), criar(tok));
+    ok(!!rl.error, 'link de aprovação: técnico NÃO cria');
+    await db.exec(`UPDATE public.users SET role = 'administrativo' WHERE id = 'usr-b'`);
+    rl = await as(db, user(b), criar(tok));
+    ok(!rl.error && /^[0-9a-f]{64}$/.test(rl.rows[0]?.v?.docHash || ''), `link de aprovação: administrativo cria (com o código SHA-256) ${rl.error || ''}`);
+    rl = await as(db, anon, `SELECT * FROM public.gestao_quote_links`);
+    ok(!!rl.error, 'link de aprovação: anon NÃO lê a tabela');
+    rl = await as(db, user(b), `SELECT * FROM public.gestao_quote_links`);
+    ok(!!rl.error, 'link de aprovação: nem a empresa lê a tabela direto (só pelas funções)');
+    rl = await as(db, anon, `SELECT public.jvm_gestao_link_ver('${tok}') AS v`);
+    ok(!rl.error && rl.rows[0].v?.status === 'pendente' && rl.rows[0].v?.snapshot?.cliente === 'Cliente 2', 'link de aprovação: cliente sem login vê a proposta pelo token');
+    rl = await as(db, anon, `SELECT public.jvm_gestao_link_ver('TokInexistente0123456789abcdefABCD') AS v`);
+    ok(!rl.error && rl.rows[0].v === null, 'link de aprovação: token errado não mostra nada');
+    rl = await as(db, anon, `SELECT public.jvm_gestao_link_pdf('${tok}') AS v`);
+    ok(!rl.error && rl.rows[0].v === 'JVBERi0xLjQ=', 'link de aprovação: cliente baixa o PDF');
+    rl = await as(db, anon, `SELECT public.jvm_gestao_link_respostas() AS v`);
+    ok(!!rl.error, 'link de aprovação: anon NÃO lista as respostas');
+    const assinatura = 'data:image/png;base64,' + 'A'.repeat(300);
+    rl = await as(db, anon, `SELECT public.jvm_gestao_link_responder('${tok}', true, 'Carlos Cliente', '', '', '${assinatura}', '', 'teste') AS v`);
+    ok(!!rl.error && /CPF/.test(rl.error), 'link de aprovação: aprovar exige CPF/CNPJ');
+    rl = await as(db, anon, `SELECT public.jvm_gestao_link_responder('${tok}', true, 'Carlos Cliente', '111.444.777-35', 'c@cliente.com', 'data:image/png;base64,x', '', 'teste') AS v`);
+    ok(!!rl.error, 'link de aprovação: aprovar exige a assinatura');
+    rl = await as(db, anon, `SELECT public.jvm_gestao_link_responder('${tok}', true, 'Carlos Cliente', '111.444.777-35', 'c@cliente.com', '${assinatura}', '', 'teste') AS v`);
+    ok(!rl.error && rl.rows[0].v?.status === 'aprovado', `link de aprovação: cliente aprova com assinatura ${rl.error || ''}`);
+    rl = await as(db, anon, `SELECT public.jvm_gestao_link_responder('${tok}', false, 'Outra Pessoa', '', '', null, 'mudei de ideia', 'teste') AS v`);
+    ok(!!rl.error && /respondida/.test(rl.error), 'link de aprovação: NÃO responde duas vezes');
+    rl = await as(db, user(a), `SELECT public.jvm_gestao_link_respostas() AS v`);
+    ok(!rl.error && Array.isArray(rl.rows[0].v) && !rl.rows[0].v.some(x => x.token === tok), 'link de aprovação: outra empresa não vê a resposta');
+    rl = await as(db, user(b), `SELECT public.jvm_gestao_link_respostas() AS v`);
+    const resp = !rl.error && rl.rows[0].v.find(x => x.token === tok);
+    ok(!!resp && resp.documento === '11144477735' && resp.assinatura === assinatura, 'link de aprovação: empresa recebe a aprovação com CPF e assinatura');
+    rl = await as(db, user(b), `SELECT public.jvm_gestao_link_aplicado('${tok}') AS v`);
+    rl = await as(db, user(b), `SELECT public.jvm_gestao_link_respostas() AS v`);
+    ok(!rl.error && !rl.rows[0].v.some(x => x.token === tok), 'link de aprovação: resposta aplicada sai da lista');
+    const tok2 = 'TokAprovacao2222222222abcdefABCDEF';
+    await as(db, user(b), criar(tok2).replace("'q-1'", "'q-2'"));
+    await as(db, user(b), criar(tok2 + 'X').replace("'q-1'", "'q-2'"));
+    rl = await as(db, anon, `SELECT public.jvm_gestao_link_ver('${tok2}') AS v`);
+    ok(!rl.error && rl.rows[0].v?.status === 'cancelado' && rl.rows[0].v?.snapshot === null, 'link de aprovação: novo link cancela o anterior (e esconde a proposta)');
+    rl = await as(db, anon, `SELECT public.jvm_gestao_link_responder('${tok2}', false, 'Carlos Cliente', '', '', null, 'não', 'teste') AS v`);
+    ok(!!rl.error, 'link de aprovação: link cancelado NÃO aceita resposta');
+    await db.exec(`UPDATE public.users SET role = 'tecnico' WHERE id = 'usr-b'`);
+  }
+
   // ------------------------------------------ certificado digital (A1)
   await db.exec(`INSERT INTO public.training_instructors (id, company_id, name) VALUES ('ins-dig', 'comp-2', 'Instrutor Digital')`);
   const saveSql = `SELECT public.jvm_training_save_signing_cert('instructor', 'ins-dig', 'UEZYLUJBU0U2NA==', 'SenhaPFX123', 'INSTRUTOR DIGITAL', '22222222222', 'AC TESTE', '01', now(), now() + interval '1 year', '{"kind":"e-CPF","level":"A1","cpf":"222.222.222-22","chain":["AC TESTE","AC RAIZ"]}'::jsonb) AS v`;

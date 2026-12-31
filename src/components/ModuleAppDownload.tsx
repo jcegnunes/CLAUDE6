@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { Download, Smartphone, X } from 'lucide-react';
-import { APP_TARGET } from '../appTarget';
+import { IS_ANDROID_APP } from '../appTarget';
 
 export const MODULE_APPS: Record<string, { file: string; versionFile: string; name: string; note: string }> = {
   spda: {
@@ -20,6 +20,12 @@ export const MODULE_APPS: Record<string, { file: string; versionFile: string; na
     versionFile: 'apps/JVM-Ensaios-EPI.version.txt',
     name: 'APP JVM Ensaios de EPI',
     note: 'Ensaios dielétricos de EPI/EPC no celular. Já tem o app? Instale por cima: os dados do celular são mantidos.'
+  },
+  gestao: {
+    file: 'apps/JVM-Gestao.apk',
+    versionFile: 'apps/JVM-Gestao.version.txt',
+    name: 'APP JVM Gestão',
+    note: 'Orçamentos, funil, contas a pagar e a receber (com foto da nota) no celular, sincronizando com a plataforma.'
   }
 };
 
@@ -66,7 +72,7 @@ export const ModuleAppDownload: React.FC<{ workspaceId?: string }> = ({ workspac
   }, [open, url]);
 
   // dentro do próprio APP não faz sentido oferecer o APK
-  if (!app || APP_TARGET === 'spda') return null;
+  if (!app || IS_ANDROID_APP) return null;
 
   return (
     <div className="pt-2 pb-1">

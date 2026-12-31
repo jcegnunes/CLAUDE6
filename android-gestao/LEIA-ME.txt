@@ -1,0 +1,22 @@
+APP JVM Gestão (plataforma) — aplicativo Android
+=================================================
+App independente só com o módulo Gestão (orçamentos, funil, clientes, contas a pagar e a
+receber, NFS-e, conciliação, DRE...), ligado à plataforma JVM (mesmo login e mesmo Supabase).
+Feito a partir do APP JVM SPDA (android-spda): o mesmo "invólucro" Android com a plataforma
+empacotada dentro, aberta só no módulo Gestão.
+
+Nome no celular: JVM Gestão     Pacote: br.com.jvmengenharia.jvmgestao.debug
+Instala AO LADO dos apps JVM SPDA e JVM Ensaios de EPI (pacotes diferentes).
+Arquivos salvos (PDFs de orçamento, recibos, DANFSe, XML, CSV, backup): Downloads/JVM Gestao
+
+- Login: usuário e senha da plataforma. O usuário precisa ter o módulo Gestão liberado
+  (Configurações & Backup → Usuários); sem acesso, o app mostra o aviso e não abre.
+- Os dados ficam no celular e sincronizam com a plataforma quando houver internet.
+- Contas a pagar: botão "Foto da nota" abre a câmera e lê a nota (a leitura usa a internet).
+- Os anexos (pedido de compra etc.) ficam só no aparelho em que foram enviados.
+
+Gerar um APK novo:
+1) Na pasta JVM 11:   npm run build:app-gestao   (coloca o app em app/src/main/assets/www)
+2) Nesta pasta: dois cliques em compilar-apk.bat (JDK 17 + Gradle 8.13). Saída: JVM-Gestao.apk
+   (também copia para ..\public\apps\, para o botão "Baixar o aplicativo" da Gestão na web)
+3) A cada versão nova, aumentar versionCode (e versionName) em app/build.gradle.

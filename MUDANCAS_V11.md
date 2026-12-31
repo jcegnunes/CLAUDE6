@@ -403,3 +403,20 @@ Teste local do transporte (sem certificado real): `node nfse-server/selftest.mjs
 - Lista de ensaios (`TestsListView`): o filtro de empresas só lista os clientes do módulo aberto e os compartilhados.
 - Excluir um cliente já valia para todos os módulos (exclusão lógica no mesmo registro).
 - App Ensaios de EPI (Android nativo, `app-ensaios-epi`): não baixa mais os clientes de outros módulos (`payload.module` diferente de "ensaios"; sem marca continuam). No sync, os de outros módulos já baixados saem do celular, exceto os com envio pendente ou com equipamento, OS ou laudo no aparelho (no servidor nada muda). Arquivos: `SupabaseService.kt` (`fetchClients`, `isOtherModuleClientJson`), `DielectricRepository.kt` e `AppDatabase.kt` (`countLinks`).
+
+## APP JVM Gestão (Android) — novo (2026-12-31)
+
+- Pasta `android-gestao/`, copiada do `android-spda/`: o mesmo invólucro Android (WebView) com a plataforma dentro, aberta só no módulo Gestão. Pacote `br.com.jvmengenharia.jvmgestao.debug` (instala ao lado do SPDA e do Ensaios), nome "JVM Gestão", ícone próprio, arquivos em Downloads/JVM Gestao. Versão 11.0.0 (versionCode 1).
+- Plataforma: alvo `gestao` (`src/appTarget.ts`, `vite build --mode gestao` = `npm run build:app-gestao`, saída em `android-gestao/app/src/main/assets/www`). A tela "sem acesso" agora vale para qualquer app de um módulo.
+- Gestão: `fileOut.ts` entrega PDFs, XML da NFS-e, CSV do DRE, backup e anexos pela ponte Android (`AndroidBridge.saveBase64File`) dentro do app; no navegador continua igual.
+- Web: o botão "Baixar o aplicativo" aparece também na Gestão (`public/apps/JVM-Gestao.apk`).
+
+## Gestão — aprovação do orçamento por link (cliente assina e aprova)
+
+- Orçamento → botão **Link de aprovação**: gera um link (válido até o fim da validade da proposta) para enviar por WhatsApp, e-mail ou copiar.
+- O cliente abre o link sem login (`/?aprovar=TOKEN`, página `src/views/QuoteApprovalPage.tsx`): vê o resumo e o PDF da proposta, informa nome, CPF/CNPJ (com conferência dos dígitos) e e-mail, assina na tela e aprova — ou recusa com o motivo.
+- A resposta volta sozinha na sincronização (a cada 90 s): aprovado → orçamento aprovado com a obra criada, assinatura registrada e página "Aprovação da proposta" no PDF; recusado → reprovado com o motivo. Aviso na tela.
+- A proposta fica congelada no servidor (resumo + PDF, código SHA-256). Mudar itens, valores ou condições depois de enviar cancela o link (é preciso enviar outro).
+- Lista de orçamentos: selos "Link enviado" e "Assinado pelo cliente".
+- Banco: tabela `gestao_quote_links` e funções `jvm_gestao_link_*` em `supabase/modules/gestao.sql` (precisa executar no Supabase). Testes: `security-check.mjs` (17 verificações) e `quoteLink.test.ts`.
+- Código: `src/modules/gestao/quoteLink.ts`, `views/QuoteLinkDialog.tsx`.

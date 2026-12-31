@@ -16,6 +16,7 @@ import { docTotals, round2, todayIso } from '../rules';
 import { findCategory } from '../serviceCategories';
 import { invoiceLabel, saveInvoice } from '../conciliacao/repo';
 import type { GClient, GestaoSettings, Invoice, NfseNote, NfseServico, NfseSettings, Quote } from '../types';
+import { downloadBlob } from '../fileOut';
 
 export { validateDps, isCnpj, isCpf, onlyDigits, gunzipB64 };
 export type { DpsDados, NfseAmbiente };
@@ -395,11 +396,7 @@ export const nfseOfEntry = (entryId: string) => active('nfse').filter(n => n.ent
 export async function downloadNfseXml(n: NfseNote): Promise<void> {
   if (!n.nfseXmlGz) throw new Error('Esta nota não tem o XML.');
   const xml = await gunzipB64(n.nfseXmlGz);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([xml], { type: 'application/xml' }));
-  a.download = `NFSe-${n.numero || n.nDPS}-${n.chave || n.idDps}.xml`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  await downloadBlob(new Blob([xml], { type: 'application/xml' }), `NFSe-${n.numero || n.nDPS}-${n.chave || n.idDps}.xml`);
 }
 
 export const clientById = (id?: string) => (id ? host.findClient(id) : undefined);

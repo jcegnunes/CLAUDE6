@@ -200,7 +200,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
             </div>
           )}
         </div>
-        <p className="text-center text-[11px] text-[#98A2AE] mt-4">{APP_TARGET === 'spda' ? 'APP JVM SPDA — ' : ''}Versão {__APP_VERSION__}</p>
+        <p className="text-center text-[11px] text-[#98A2AE] mt-4">{APP_TARGET === 'spda' ? 'APP JVM SPDA — ' : APP_TARGET === 'gestao' ? 'APP JVM Gestão — ' : ''}Versão {__APP_VERSION__}</p>
       </main>
     </div>
   );

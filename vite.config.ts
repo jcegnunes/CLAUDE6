@@ -14,12 +14,16 @@ const APP_VERSION: string = JSON.parse(readFileSync(path.resolve(__dirname, 'pac
  */
 export default defineConfig(({ mode }) => {
   const spdaApp = mode === 'spda';
+  // APP JVM Gestão (vite build --mode gestao): igual, só com o módulo Gestão (android-gestao/)
+  const gestaoApp = mode === 'gestao';
+  const nativeApp = spdaApp || gestaoApp;
+  const appDir = spdaApp ? 'android-spda' : 'android-gestao';
   return {
-    base: spdaApp ? './' : '/',
+    base: nativeApp ? './' : '/',
     define: {
       __APP_VERSION__: JSON.stringify(APP_VERSION),
       // qual app está sendo gerado (src/appTarget.ts)
-      __APP_TARGET__: JSON.stringify(spdaApp ? 'spda' : 'plataforma'),
+      __APP_TARGET__: JSON.stringify(spdaApp ? 'spda' : gestaoApp ? 'gestao' : 'plataforma'),
     },
     plugins: [
       react(),
@@ -33,16 +37,23 @@ export default defineConfig(({ mode }) => {
           .replace('content="JVM Ensaios Dielétricos"', 'content="JVM SPDA"')
       },
       // APP JVM SPDA: os APKs de public/apps/ (download na plataforma web) não entram no app
-      spdaApp && {
-        name: 'jvm-spda-app-sem-apks',
-        closeBundle: () => fs.rmSync(path.resolve(__dirname, 'android-spda/app/src/main/assets/www/apps'), { recursive: true, force: true })
+      gestaoApp && {
+        name: 'jvm-gestao-app-html',
+        transformIndexHtml: (html: string) => html
+          .replace(/<title>[^<]*<\/title>/, '<title>JVM Gestão — Gestão administrativa</title>')
+          .replace('content="JVM Ensaios"', 'content="JVM Gestão"')
+          .replace('content="JVM Ensaios Dielétricos"', 'content="JVM Gestão"')
+      },
+      nativeApp && {
+        name: 'jvm-app-sem-apks',
+        closeBundle: () => fs.rmSync(path.resolve(__dirname, appDir + '/app/src/main/assets/www/apps'), { recursive: true, force: true })
       },
       /**
        * PWA (só na plataforma web): o app pode ser instalado pelo navegador (Android e iPhone) e abre
        * SEM internet. Todos os arquivos do sistema ficam guardados no aparelho;
        * os dados ficam na fila local e são enviados ao Supabase quando houver conexão.
        */
-      !spdaApp && VitePWA({
+      !nativeApp && VitePWA({
         registerType: 'autoUpdate',
         injectRegister: 'auto',
         includeAssets: ['favicon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'],
@@ -116,7 +127,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
-      outDir: spdaApp ? 'android-spda/app/src/main/assets/www' : 'dist',
+      outDir: nativeApp ? appDir + '/app/src/main/assets/www' : 'dist',
       emptyOutDir: true,
       chunkSizeWarningLimit: 1000,
       rollupOptions: {

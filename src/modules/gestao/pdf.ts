@@ -6,6 +6,8 @@ import { getSettings, host, active, quoteNormas, saleLabel } from './repository'
 import type { Payroll, Quote, Worker } from './types';
 import { quotePdfCompleta } from './pdfCompleta';
 import { quotePdfSimples } from './pdfSimples';
+import { openBlob } from './fileOut';
+import { notifyError } from './views/ui';
 
 const NAVY: [number, number, number] = [10, 37, 64];
 
@@ -57,8 +59,48 @@ function block(doc: jsPDF, y: number, title: string, text: string): number {
 }
 
 export function quotePdf(q: Quote): jsPDF {
-  if (q.modeloProposta === 'completa') return quotePdfCompleta(q);
-  return quotePdfSimples(q);
+  const doc = q.modeloProposta === 'completa' ? quotePdfCompleta(q) : quotePdfSimples(q);
+  if (q.aprovacaoCliente?.decisao === 'aprovado') approvalPage(doc, q);
+  return doc;
+}
+
+/** Última página: registro da aprovação assinada pelo cliente no link. */
+function approvalPage(doc: jsPDF, q: Quote): void {
+  const a = q.aprovacaoCliente!;
+  doc.addPage();
+  const w = doc.internal.pageSize.getWidth();
+  let y = 24;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(6, 95, 70);
+  doc.text('APROVAÇÃO DA PROPOSTA', 14, y);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(30, 41, 59);
+  y += 10;
+  const quando = new Date(a.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'America/Sao_Paulo' });
+  const linhas = [
+    `Proposta ${q.numero} aprovada eletronicamente pelo cliente, pelo link de aprovação.`,
+    `Assinado por: ${a.nome}${a.documento ? ` — ${formatDoc(a.documento)}` : ''}`,
+    ...(a.email ? [`E-mail: ${a.email}`] : []),
+    `Data e hora: ${quando} (horário de Brasília)`,
+    ...(a.ip ? [`Endereço IP: ${a.ip}`] : [])
+  ];
+  linhas.forEach(l => { doc.text(doc.splitTextToSize(l, w - 28), 14, y); y += 6; });
+  if (a.assinatura && /^data:image\/png/.test(a.assinatura)) {
+    try {
+      const p = doc.getImageProperties(a.assinatura);
+      const k = Math.min(90 / p.width, 35 / p.height);
+      y += 4;
+      doc.addImage(a.assinatura, 'PNG', 14, y, p.width * k, p.height * k);
+      y += p.height * k + 2;
+    } catch { /* assinatura ilegível: fica só o registro */ }
+  }
+  doc.line(14, y, 104, y);
+  doc.setFontSize(8);
+  doc.text(a.nome, 14, y + 4);
+  y += 14;
+  doc.setTextColor(100, 116, 139);
+  doc.text(doc.splitTextToSize(`Código de conferência da proposta aprovada (SHA-256 do resumo e do PDF enviados ao cliente): ${a.docHash}`, w - 28), 14, y);
+  y += 8;
+  if (a.navegador) doc.text(doc.splitTextToSize(`Aparelho/navegador: ${a.navegador}`, w - 28), 14, y);
+  doc.setTextColor(0, 0, 0);
 }
 
 export function payrollPdf(p: Payroll, worker: Worker | undefined): jsPDF {
@@ -104,7 +146,6 @@ export function payrollPdf(p: Payroll, worker: Worker | undefined): jsPDF {
 }
 
 export function openPdf(doc: jsPDF, fileName: string): void {
-  const url = doc.output('bloburl') as unknown as string;
-  const win = window.open(url, '_blank');
-  if (!win) doc.save(fileName);
+  // navegador: abre numa aba; APP: salva em Download e abre no leitor de PDF
+  openBlob(doc.output('blob') as Blob, fileName).catch(e => notifyError(e, 'PDF'));
 }

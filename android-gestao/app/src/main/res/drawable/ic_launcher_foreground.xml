@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Pasta de trabalho (Gestão administrativa) -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M46,30 h16 a4,4 0 0 1 4,4 v4 h-4 v-4 h-16 v4 h-4 v-4 a4,4 0 0 1 4,-4 Z" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M28,40 h52 a4,4 0 0 1 4,4 v30 a4,4 0 0 1 -4,4 h-52 a4,4 0 0 1 -4,-4 v-30 a4,4 0 0 1 4,-4 Z" />
+    <!-- Gráfico em alta -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,68 h6 v-8 h-6 Z M46,68 h6 v-14 h-6 Z M56,68 h6 v-11 h-6 Z M66,68 h6 v-20 h-6 Z" />
+</vector>

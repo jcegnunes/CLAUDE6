@@ -200,6 +200,11 @@ async function pull(): Promise<void> {
   }
 }
 
+/** Aviso na tela quando chega a resposta de um cliente pelo link de aprovação. */
+const notifyLinkResponse = (q: { numero: string }, r: { status: string; nome: string }) => {
+  void import('./views/ui').then(u => u.notify(`${q.numero}: ${r.status === 'aprovado' ? 'aprovado e assinado' : 'recusado'} pelo cliente (${r.nome}) no link de aprovação.`));
+};
+
 let running: Promise<void> | null = null;
 
 /** Envia o que está pendente e baixa as novidades. */
@@ -219,6 +224,8 @@ export function syncGestao(): Promise<void> {
       }
       const pushError = await push();
       await pull();
+      // respostas dos clientes nos links de aprovação (aprovado/recusado): aplica nos orçamentos
+      await import('./quoteLink').then(m => m.applyLinkResponses(notifyLinkResponse)).catch(() => undefined);
       setStatus({ lastSyncAt: new Date().toISOString(), lastError: friendly(pushError) });
     } catch (err: unknown) {
       setStatus({ lastError: friendly(String((err as Error)?.message || err)) });

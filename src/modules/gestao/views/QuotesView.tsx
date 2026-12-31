@@ -2,10 +2,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FUNNEL_LABEL, LOSS_REASONS, oppStatus } from '../crm';
 import { NEW_QUOTE, takeOpenQuote } from '../nav';
-import { CheckCircle2, Copy, FileDown, FileSpreadsheet, FileText, Pencil, Plus, Send, Trash2, XCircle, Paperclip, UserPlus, ReceiptText, BookmarkPlus } from 'lucide-react';
+import { CheckCircle2, Copy, FileDown, Link2, FileSpreadsheet, FileText, Pencil, Plus, Send, Trash2, XCircle, Paperclip, UserPlus, ReceiptText, BookmarkPlus } from 'lucide-react';
 import { NfseEmitDialog } from './NfseView';
 import { draftForQuote, nfseOfQuote, type EmissionDraft } from '../nfse/service';
 import { PurchaseOrderSection } from './PurchaseOrderSection';
+import { ClientApprovalBox, QuoteLinkDialog } from './QuoteLinkDialog';
+import { cancelQuoteLink, quoteChangedForClient } from '../quoteLink';
 import { active, approveQuote, clientName, quoteNfseCodes, quoteObjetivoSugerido, serviceFromQuote, duplicateQuote, newQuoteDraft, quoteSale, removeRecord, saveQuote, setQuoteAndamento, setQuoteStatus, sheetForQuote } from '../repository';
 import { andamentoOf, bloqueado, mudarStatus } from './quoteStatusActions';
 import { SheetEditor } from './PricingSheetView';
@@ -134,6 +136,9 @@ export const QuotesView: React.FC = () => {
                   return <>
                     <StatusSelect x={x} className={`${inputSm} w-48 font-semibold ${STATUS_TXT[QUOTE_ANDAMENTO_COLOR[a]] || ''}`} />
                     {a === 'aguardando_aprovacao' && <div className="mt-1"><Badge color={SIT_COLOR[sit]}>{sit === 'vencido' ? 'Vencido' : QUOTE_STATUS_LABEL[sit as Quote['status']]}</Badge></div>}
+                  
+                    {x.aprovacaoCliente?.decisao === 'aprovado' ? <div className="mt-1"><Badge color="green">Assinado pelo cliente</Badge></div>
+                      : x.linkAprovacao?.status === 'pendente' ? <div className="mt-1"><Badge color="blue">Link enviado</Badge></div> : null}
                   </>;
                 })()}</td>
                 <td className={`${tdCls} text-right whitespace-nowrap`}>
@@ -186,6 +191,8 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
   const [newClient, setNewClient] = useState(false);
   // salvar o orçamento como serviço do catálogo (abre o cadastro preenchido para conferir)
   const [toCatalog, setToCatalog] = useState<Partial<ServiceItem> | null>(null);
+  // link de aprovação (o cliente assina e aprova pelo link)
+  const [linkFor, setLinkFor] = useState<Quote | null>(null);
   const saveToCatalog = () => {
     const lines = (q.lines || []).filter(l => !lineVazia(l));
     if (!lines.length) { notify('Inclua ao menos um item para salvar no catálogo.', 'error'); return; }
@@ -198,9 +205,16 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
     const lines = (q.lines || []).filter(l => !lineVazia(l));
     if (!lines.length) { notify('Inclua ao menos um item.', 'error'); return null; }
     try {
+      const antes = q.id ? active('quotes').find(x => x.id === q.id) : undefined;
       const saved = saveQuote({ ...q, lines });
       setQ(saved);
       notify(`Orçamento ${saved.numero} salvo.`);
+      // a proposta mudou depois de enviada: o link antigo deixa de valer (o cliente não aprova outra versão)
+      if (antes?.linkAprovacao?.status === 'pendente' && quoteChangedForClient(antes, saved)) {
+        cancelQuoteLink(saved)
+          .then(s => { setQ(s); notify('A proposta mudou: o link de aprovação enviado foi cancelado. Envie um novo link ao cliente.', 'error'); })
+          .catch(() => notify('A proposta mudou, mas sem internet o link enviado não foi cancelado. Abra Link de aprovação e gere um novo.', 'error'));
+      }
       return saved;
     } catch (e) { notifyError(e); return null; }
   };
@@ -213,10 +227,14 @@ const QuoteEditor: React.FC<{ initial: Partial<Quote>; onClose: () => void; onAp
         {q.id && <button type="button" className={btnSecondary} onClick={() => openPdf(quotePdf(q as Quote), `${q.numero}.pdf`)}><FileDown className="w-4 h-4" /> PDF</button>}
         {q.id && podeEmitir(q as Quote) && <button type="button" className={btnSecondary} title={nfseLabel(q as Quote) || undefined} onClick={() => { const s = save(); if (s) onEmitNfse(s); }}><ReceiptText className="w-4 h-4" /> Emitir NFS-e</button>}
         <button type="button" className={btnSecondary} title="Cria um serviço no catálogo (Parâmetros da Gestão → Catálogo de serviços) com os itens, custos e o valor deste orçamento" onClick={saveToCatalog}><BookmarkPlus className="w-4 h-4" /> Salvar no catálogo</button>
+        {q.status !== 'cancelado' && <button type="button" className={btnSecondary} title="O cliente assina e aprova a proposta pelo link" onClick={() => { const s = q.status === 'aprovado' && q.id ? (q as Quote) : save(); if (s) setLinkFor(s); }}><Link2 className="w-4 h-4" /> Link de aprovação</button>}
         <button type="button" className={btnPrimary} onClick={save}>Salvar</button>
         {q.status !== 'aprovado' && q.status !== 'recusado' && <button type="button" className={btnSuccess} onClick={() => { const s = save(); if (s) onApprove(s); }}><CheckCircle2 className="w-4 h-4" /> Salvar e aprovar</button>}
       </>}>
       {toCatalog && <ServiceEditor initial={toCatalog} onClose={() => setToCatalog(null)} />}
+      {linkFor && <QuoteLinkDialog quote={linkFor} onClose={() => setLinkFor(null)} onChange={setQ} />}
+      {q.id && <ClientApprovalBox q={q as Quote} />}
+      {q.linkAprovacao?.status === 'pendente' && !q.aprovacaoCliente && <div className="mb-3 p-2 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800">Link de aprovação enviado: aguardando o cliente assinar (válido até {dateBr(q.linkAprovacao.expiraEm)}). Mudar itens, valores ou condições cancela o link.</div>}
       {newClient && <PlatformClientForm onClose={() => setNewClient(false)} onSaved={c => set({ clientId: c.id })} />}
       {sheet && (
         <div className="mb-3 p-2 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800 flex flex-wrap items-center justify-between gap-2">

@@ -2930,6 +2930,215 @@ GRANT EXECUTE ON FUNCTION public.jvm_gestao_nfse_reservar() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.jvm_gestao_nfse_liberar(SMALLINT, BIGINT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.jvm_gestao_nfse_material(TEXT) TO service_role;
 
+-- =========================================================================
+-- APROVAÇÃO DO ORÇAMENTO POR LINK (assinatura do cliente)
+--
+-- O sistema gera um link único (token aleatório) com a proposta congelada:
+-- resumo + PDF. O cliente abre o link SEM login, confere, assina na tela e
+-- aprova ou recusa. A resposta fica aqui e o sistema da empresa aplica no
+-- orçamento na próxima sincronização (aprovar cria a obra, como na tela).
+--
+-- A tabela é fechada: ninguém lê ou grava direto. O acesso é só pelas funções:
+-- - empresa (admin/administrativo com o módulo Gestão): criar, cancelar,
+--   listar respostas e marcar como aplicada;
+-- - cliente (anon): ver e responder UM link pelo token, só enquanto pendente
+--   e dentro da validade. Nunca lista links nem vê dados internos.
+-- Registro da assinatura: nome, CPF/CNPJ, imagem da assinatura, data/hora,
+-- IP, navegador e o código (SHA-256) da proposta que foi aprovada.
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.gestao_quote_links (
+  token TEXT PRIMARY KEY,
+  company_id TEXT NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  quote_id TEXT NOT NULL,
+  numero TEXT NOT NULL,
+  snapshot JSONB NOT NULL,
+  pdf TEXT,
+  doc_hash TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'aprovado', 'recusado', 'cancelado')),
+  signer_name TEXT,
+  signer_doc TEXT,
+  signer_email TEXT,
+  signature TEXT,
+  reason TEXT,
+  signer_ip TEXT,
+  signer_agent TEXT,
+  responded_at TIMESTAMPTZ,
+  applied_at TIMESTAMPTZ,
+  created_by TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_gestao_quote_links_quote ON public.gestao_quote_links (company_id, quote_id);
+CREATE INDEX IF NOT EXISTS idx_gestao_quote_links_resp ON public.gestao_quote_links (company_id, status) WHERE applied_at IS NULL;
+ALTER TABLE public.gestao_quote_links ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.gestao_quote_links FROM PUBLIC, anon, authenticated;
+
+-- Empresa: cria o link (os pendentes anteriores do mesmo orçamento são cancelados)
+CREATE OR REPLACE FUNCTION public.jvm_gestao_link_criar(p_token TEXT, p_quote_id TEXT, p_numero TEXT, p_snapshot JSONB, p_pdf TEXT, p_expires_at TIMESTAMPTZ)
+RETURNS JSON LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, extensions AS $$
+DECLARE
+  v_company TEXT := public.jvm_my_company();
+  v_hash TEXT;
+BEGIN
+  IF NOT public.jvm_gestao_nfse_pode() OR NOT public.jvm_can_write() THEN
+    RAISE EXCEPTION 'Sem acesso aos orçamentos da Gestão.' USING ERRCODE = '42501';
+  END IF;
+  IF p_token IS NULL OR p_token !~ '^[A-Za-z0-9_-]{32,80}$' THEN
+    RAISE EXCEPTION 'Código do link inválido.' USING ERRCODE = '22023';
+  END IF;
+  IF COALESCE(trim(p_quote_id), '') = '' OR COALESCE(trim(p_numero), '') = '' OR p_snapshot IS NULL THEN
+    RAISE EXCEPTION 'Orçamento incompleto.' USING ERRCODE = '22023';
+  END IF;
+  IF length(p_snapshot::text) > 200000 OR length(COALESCE(p_pdf, '')) > 8000000 THEN
+    RAISE EXCEPTION 'Proposta grande demais para o link (PDF acima de 6 MB).' USING ERRCODE = '22023';
+  END IF;
+  IF p_expires_at IS NULL OR p_expires_at < NOW() THEN
+    RAISE EXCEPTION 'A proposta já venceu: ajuste a validade antes de enviar o link.' USING ERRCODE = '22023';
+  END IF;
+  v_hash := encode(extensions.digest(convert_to(p_snapshot::text || COALESCE(p_pdf, ''), 'UTF8'), 'sha256'), 'hex');
+  UPDATE public.gestao_quote_links SET status = 'cancelado'
+   WHERE company_id = v_company AND quote_id = p_quote_id AND status = 'pendente';
+  INSERT INTO public.gestao_quote_links (token, company_id, quote_id, numero, snapshot, pdf, doc_hash, expires_at, created_by)
+  VALUES (p_token, v_company, p_quote_id, trim(p_numero), p_snapshot, p_pdf, v_hash, p_expires_at, auth.uid()::text);
+  RETURN json_build_object('token', p_token, 'docHash', v_hash, 'expiresAt', p_expires_at);
+END;
+$$;
+
+-- Empresa: cancela o link pendente do orçamento (ex.: orçamento alterado)
+CREATE OR REPLACE FUNCTION public.jvm_gestao_link_cancelar(p_quote_id TEXT)
+RETURNS INTEGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE n INTEGER;
+BEGIN
+  IF NOT public.jvm_gestao_nfse_pode() OR NOT public.jvm_can_write() THEN
+    RAISE EXCEPTION 'Sem acesso aos orçamentos da Gestão.' USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.gestao_quote_links SET status = 'cancelado'
+   WHERE company_id = public.jvm_my_company() AND quote_id = p_quote_id AND status = 'pendente';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END;
+$$;
+
+-- Empresa: respostas dos clientes ainda não aplicadas nos orçamentos
+CREATE OR REPLACE FUNCTION public.jvm_gestao_link_respostas()
+RETURNS JSON LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT public.jvm_gestao_nfse_pode() THEN
+    RAISE EXCEPTION 'Sem acesso aos orçamentos da Gestão.' USING ERRCODE = '42501';
+  END IF;
+  RETURN COALESCE((
+    SELECT json_agg(json_build_object(
+      'token', l.token, 'quoteId', l.quote_id, 'numero', l.numero, 'status', l.status,
+      'nome', l.signer_name, 'documento', l.signer_doc, 'email', l.signer_email, 'assinatura', l.signature,
+      'motivo', l.reason, 'ip', l.signer_ip, 'navegador', l.signer_agent, 'respondidoEm', l.responded_at,
+      'docHash', l.doc_hash
+    ) ORDER BY l.responded_at)
+      FROM public.gestao_quote_links l
+     WHERE l.company_id = public.jvm_my_company() AND l.status IN ('aprovado', 'recusado') AND l.applied_at IS NULL
+  ), '[]'::json);
+END;
+$$;
+
+-- Empresa: resposta aplicada no orçamento (não volta mais na lista)
+CREATE OR REPLACE FUNCTION public.jvm_gestao_link_aplicado(p_token TEXT)
+RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT public.jvm_gestao_nfse_pode() OR NOT public.jvm_can_write() THEN
+    RAISE EXCEPTION 'Sem acesso aos orçamentos da Gestão.' USING ERRCODE = '42501';
+  END IF;
+  UPDATE public.gestao_quote_links SET applied_at = NOW()
+   WHERE token = p_token AND company_id = public.jvm_my_company() AND applied_at IS NULL;
+  RETURN FOUND;
+END;
+$$;
+
+-- Cliente (sem login): a proposta do link. Situação "expirado" quando venceu sem resposta.
+CREATE OR REPLACE FUNCTION public.jvm_gestao_link_ver(p_token TEXT)
+RETURNS JSON LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE r public.gestao_quote_links%ROWTYPE;
+BEGIN
+  SELECT * INTO r FROM public.gestao_quote_links WHERE token = p_token;
+  IF NOT FOUND THEN
+    RETURN NULL;
+  END IF;
+  RETURN json_build_object(
+    'numero', r.numero, 'snapshot', CASE WHEN r.status = 'cancelado' THEN NULL ELSE r.snapshot END, 'temPdf', r.pdf IS NOT NULL AND r.status <> 'cancelado',
+    'status', CASE WHEN r.status = 'pendente' AND r.expires_at < NOW() THEN 'expirado' ELSE r.status END,
+    'expiraEm', r.expires_at, 'respondidoEm', r.responded_at, 'nome', r.signer_name, 'docHash', r.doc_hash);
+END;
+$$;
+
+-- Cliente (sem login): o PDF da proposta (base64)
+CREATE OR REPLACE FUNCTION public.jvm_gestao_link_pdf(p_token TEXT)
+RETURNS TEXT LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT pdf FROM public.gestao_quote_links WHERE token = p_token AND status <> 'cancelado'
+$$;
+
+-- Cliente (sem login): aprova (com assinatura) ou recusa (com motivo). Só uma vez.
+CREATE OR REPLACE FUNCTION public.jvm_gestao_link_responder(p_token TEXT, p_aprovar BOOLEAN, p_nome TEXT, p_documento TEXT,
+  p_email TEXT, p_assinatura TEXT, p_motivo TEXT, p_navegador TEXT)
+RETURNS JSON LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  r public.gestao_quote_links%ROWTYPE;
+  v_doc TEXT := regexp_replace(COALESCE(p_documento, ''), '\D', '', 'g');
+  v_headers JSON;
+  v_ip TEXT;
+BEGIN
+  SELECT * INTO r FROM public.gestao_quote_links WHERE token = p_token FOR UPDATE;
+  IF NOT FOUND OR r.status = 'cancelado' THEN
+    RAISE EXCEPTION 'Este link não é mais válido. Peça um novo link à empresa.' USING ERRCODE = '22023';
+  END IF;
+  IF r.status <> 'pendente' THEN
+    RAISE EXCEPTION 'Esta proposta já foi respondida.' USING ERRCODE = '22023';
+  END IF;
+  IF r.expires_at < NOW() THEN
+    RAISE EXCEPTION 'A validade desta proposta terminou. Peça uma proposta atualizada à empresa.' USING ERRCODE = '22023';
+  END IF;
+  IF length(trim(COALESCE(p_nome, ''))) < 3 OR length(p_nome) > 120 THEN
+    RAISE EXCEPTION 'Informe o nome completo de quem responde.' USING ERRCODE = '22023';
+  END IF;
+  IF length(COALESCE(p_email, '')) > 160 OR length(COALESCE(p_motivo, '')) > 2000 OR length(COALESCE(p_navegador, '')) > 400 THEN
+    RAISE EXCEPTION 'Dados muito longos.' USING ERRCODE = '22023';
+  END IF;
+  IF p_aprovar THEN
+    IF length(v_doc) NOT IN (11, 14) THEN
+      RAISE EXCEPTION 'Informe o CPF ou o CNPJ de quem aprova.' USING ERRCODE = '22023';
+    END IF;
+    IF p_assinatura IS NULL OR p_assinatura !~ '^data:image/png;base64,' OR length(p_assinatura) < 200 OR length(p_assinatura) > 400000 THEN
+      RAISE EXCEPTION 'Faça a assinatura no quadro para aprovar.' USING ERRCODE = '22023';
+    END IF;
+  END IF;
+  BEGIN
+    v_headers := NULLIF(current_setting('request.headers', true), '')::json;
+  EXCEPTION WHEN OTHERS THEN
+    v_headers := NULL;
+  END;
+  v_ip := trim(split_part(COALESCE(v_headers->>'x-forwarded-for', v_headers->>'x-real-ip', ''), ',', 1));
+  UPDATE public.gestao_quote_links SET
+    status = CASE WHEN p_aprovar THEN 'aprovado' ELSE 'recusado' END,
+    signer_name = trim(p_nome), signer_doc = NULLIF(v_doc, ''), signer_email = NULLIF(trim(COALESCE(p_email, '')), ''),
+    signature = CASE WHEN p_aprovar THEN p_assinatura END, reason = NULLIF(trim(COALESCE(p_motivo, '')), ''),
+    signer_ip = NULLIF(left(v_ip, 64), ''), signer_agent = NULLIF(left(COALESCE(p_navegador, ''), 400), ''), responded_at = NOW()
+   WHERE token = p_token;
+  RETURN json_build_object('status', CASE WHEN p_aprovar THEN 'aprovado' ELSE 'recusado' END, 'respondidoEm', NOW(), 'docHash', r.doc_hash);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.jvm_gestao_link_criar(TEXT, TEXT, TEXT, JSONB, TEXT, TIMESTAMPTZ) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.jvm_gestao_link_cancelar(TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.jvm_gestao_link_respostas() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.jvm_gestao_link_aplicado(TEXT) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.jvm_gestao_link_ver(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.jvm_gestao_link_pdf(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.jvm_gestao_link_responder(TEXT, BOOLEAN, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_link_criar(TEXT, TEXT, TEXT, JSONB, TEXT, TIMESTAMPTZ) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_link_cancelar(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_link_respostas() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_link_aplicado(TEXT) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_link_ver(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_link_pdf(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.jvm_gestao_link_responder(TEXT, BOOLEAN, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+
 -- =============================================================================
 -- Novos acessos só com liberação do administrador master
 -- Executar UMA vez no SQL Editor do Supabase (depois de acessos.sql). Pode ser executado de novo.

@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:db": "node supabase/tests/security-check.mjs",
     "build:sql": "node supabase/tests/build-recriar.mjs",
-    "build:app-spda": "vite build --mode spda"
+    "build:app-spda": "vite build --mode spda",
+    "build:app-gestao": "vite build --mode gestao"
   },
   "dependencies": {
     "@signpdf/placeholder-plain": "^3.3.0",
