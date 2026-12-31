@@ -342,11 +342,28 @@ export function oppStatus(o: Opportunity): FunnelStatus {
 
 export interface FunnelStatusColumn { status: FunnelStatus; items: Opportunity[]; total: number }
 
-export function funnelByStatus(list: Opportunity[] = active('opportunities')): FunnelStatusColumn[] {
+/** Data do cartão no funil: emissão do orçamento principal; sem orçamento, a data de cadastro da oportunidade. */
+export function oppDate(o: Opportunity): string {
+  return (oppMainQuote(o)?.dataEmissao || o.createdAt || o.updatedAt || '').slice(0, 10);
+}
+
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+/** 'AAAA-MM' -> 'dezembro/2026' */
+export function monthLabel(ym: string): string {
+  const [y, m] = ym.split('-').map(Number);
+  return MESES[(m || 1) - 1] ? `${MESES[m - 1]}/${y}` : ym;
+}
+
+/** Ordem dos cartões: padrão (previsão de fechamento), mais recentes ou mais antigos primeiro. */
+export type FunnelOrder = 'padrao' | 'recentes' | 'antigos';
+
+export function funnelByStatus(list: Opportunity[] = active('opportunities'), ordem: FunnelOrder = 'padrao'): FunnelStatusColumn[] {
   const por = new Map(list.map(o => [o.id, oppStatus(o)]));
   return FUNNEL_STATUSES.map(status => {
     const items = list.filter(o => por.get(o.id) === status)
-      .sort((a, b) => (a.previsaoFechamento || '9999').localeCompare(b.previsaoFechamento || '9999') || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+      .sort((a, b) => ordem === 'recentes' ? oppDate(b).localeCompare(oppDate(a)) || (b.updatedAt || '').localeCompare(a.updatedAt || '')
+        : ordem === 'antigos' ? (oppDate(a) || '9999').localeCompare(oppDate(b) || '9999') || (a.updatedAt || '').localeCompare(b.updatedAt || '')
+        : (a.previsaoFechamento || '9999').localeCompare(b.previsaoFechamento || '9999') || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
     return { status, items, total: round2(items.reduce((s, o) => s + (o.valorPrevisto || 0), 0)) };
   });
 }

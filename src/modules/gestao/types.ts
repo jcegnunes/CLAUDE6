@@ -23,6 +23,8 @@ export interface GClient extends BaseRecord {
   tipo: 'PJ' | 'PF';
   /** logo do cliente (do cadastro da plataforma) */
   logoUrl?: string;
+  /** representantes da empresa (nome, e-mail, telefone) */
+  representantes?: Array<{ id: string; nome: string; email?: string; telefone?: string; cargo?: string }>;
   razaoSocial: string;
   nomeFantasia: string;
   documento: string; // CNPJ ou CPF

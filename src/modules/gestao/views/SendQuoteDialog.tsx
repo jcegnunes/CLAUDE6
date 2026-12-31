@@ -3,14 +3,14 @@
  * e-mail automático pelo servidor. O link de aprovação e o PDF são preparados ao abrir.
  */
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Loader2, Mail, MessageCircle, Send } from 'lucide-react';
-import { proposalMessage, quoteForPdf, recordSend, sendQuoteEmail, whatsappPhone } from '../quoteLink';
+import { CheckCircle2, Loader2, Mail, MessageCircle, Send, UserRound } from 'lucide-react';
+import { clientContacts, clientPhones, proposalMessage, quoteForPdf, recordSend, sendQuoteEmail, whatsappPhone, type SendContact } from '../quoteLink';
 import { pdfSignUrl } from '../pdfSignLink';
 import { quotePdf } from '../pdf';
 import { downloadBlob } from '../fileOut';
 import { host } from '../repository';
 import type { Quote } from '../types';
-import { btnPrimary, btnSecondary, btnSuccess, Field, inputCls, Modal, notify, notifyError } from './ui';
+import { btnPrimary, btnSecondary, btnSuccess, confirmAsk, Field, inputCls, Modal, notify, notifyError } from './ui';
 
 type Bridge = { shareToWhatsApp?: (b64: string, mime: string, name: string, text: string, phone: string) => boolean };
 const bridge = () => (window as unknown as { AndroidBridge?: Bridge }).AndroidBridge;
@@ -31,13 +31,19 @@ const dataHora = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateSt
 
 export const SendQuoteDialog: React.FC<{ quote: Quote; onClose: () => void; onChange: (q: Quote) => void }> = ({ quote, onClose, onChange }) => {
   const c = host.findClient(quote.clientId);
+  // responsável do cadastro + representantes: escolhe para quem enviar
+  const [contatos] = useState<SendContact[]>(() => clientContacts(c));
+  const [sel, setSel] = useState<SendContact | undefined>(() => contatos[0]);
+  const [linkUrl, setLinkUrl] = useState<string | undefined>(undefined);
   const [q, setQ] = useState(quote);
   const [prep, setPrep] = useState<'carregando' | 'pronto'>('carregando');
   const [aviso, setAviso] = useState('');
   const [pdf, setPdf] = useState<{ blob: Blob; b64: string; name: string } | null>(null);
-  const [fone, setFone] = useState(c?.telefone || '');
+  // telefones cadastrados (empresa + representantes): já vem o do cliente, e dá para trocar com um toque
+  const [fones] = useState(() => clientPhones(c, contatos));
+  const [fone, setFone] = useState(contatos[0]?.telefone || c?.telefone || fones[0]?.telefone || '');
   const [msgZap, setMsgZap] = useState('');
-  const [para, setPara] = useState(c?.email || '');
+  const [para, setPara] = useState(contatos[0]?.email || '');
   const [msgMail, setMsgMail] = useState('');
   const [busy, setBusy] = useState('');
   const nativo = typeof bridge()?.shareToWhatsApp === 'function';
@@ -58,8 +64,8 @@ export const SendQuoteDialog: React.FC<{ quote: Quote; onClose: () => void; onCh
       if (!vivo) return;
       setPdf({ blob, b64, name });
       const url = r.quote.linkAprovacao?.status === 'pendente' ? r.quote.linkAprovacao.url : undefined;
-      setMsgZap(proposalMessage(r.quote, url));
-      setMsgMail(proposalMessage(r.quote, undefined, false).replace(' Para assinar e aprovar online, use o botão na proposta.', ' Para assinar e aprovar online, use o botão abaixo.'));
+      setLinkUrl(url);
+      escreverMensagens(r.quote, url, contatos[0]?.nome ?? '');
       setPrep('pronto');
     })().catch(e => { notifyError(e, 'Enviar proposta'); setPrep('pronto'); });
     return () => { vivo = false; };
@@ -67,6 +73,18 @@ export const SendQuoteDialog: React.FC<{ quote: Quote; onClose: () => void; onCh
   }, []);
 
   const temLink = !!pdfSignUrl(q);
+
+  function escreverMensagens(qq: Quote, url: string | undefined, nome: string) {
+    setMsgZap(proposalMessage(qq, url, true, nome));
+    setMsgMail(proposalMessage(qq, undefined, false, nome).replace(' Para assinar e aprovar online, use o botão na proposta.', ' Para assinar e aprovar online, use o botão abaixo.'));
+  }
+  const escolher = (ct: SendContact) => {
+    setSel(ct);
+    setFone(ct.telefone || c?.telefone || fones[0]?.telefone || '');
+    setPara(ct.email || '');
+    escreverMensagens(q, linkUrl, ct.nome);
+  };
+  const quem = (destino: string) => (sel ? `${sel.nome} (${destino})` : destino);
 
   const enviarZap = async () => {
     if (!pdf) return;
@@ -84,7 +102,14 @@ export const SendQuoteDialog: React.FC<{ quote: Quote; onClose: () => void; onCh
         await downloadBlob(pdf.blob, pdf.name);
         notify('WhatsApp aberto com a mensagem. O PDF foi baixado: arraste para a conversa se quiser anexar.');
       }
-      atualizar(recordSend(q, 'whatsapp', tel || 'contato escolhido'));
+      // o WhatsApp não avisa se a mensagem saiu: pergunta ao voltar, e só então marca como enviado
+      const enviou = await confirmAsk('A proposta foi enviada pelo WhatsApp?', {
+        detail: `Confirme depois de tocar em enviar no WhatsApp${sel ? ` para ${sel.nome}` : ''}. Só assim o orçamento fica como "enviado".`,
+        okLabel: 'Sim, enviei', cancelLabel: 'Não enviei'
+      });
+      if (!enviou) return;
+      atualizar(recordSend(q, 'whatsapp', quem(tel || 'contato escolhido')));
+      notify('Envio pelo WhatsApp registrado.');
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') return; // fechou a lista de apps
       notifyError(e, 'WhatsApp');
@@ -95,9 +120,10 @@ export const SendQuoteDialog: React.FC<{ quote: Quote; onClose: () => void; onCh
     if (!para.trim()) { notify('Informe o e-mail do cliente.', 'error'); return; }
     setBusy('email');
     try {
-      const n = await sendQuoteEmail(q, { para, mensagem: msgMail, copiaEmpresa: false });
+      // no histórico, o nome do representante junto do e-mail
+      const n = await sendQuoteEmail(q, { para, mensagem: msgMail, copiaEmpresa: false, rotulo: quem(para.trim()) });
       atualizar(n);
-      notify(`Proposta enviada por e-mail para ${para.trim()}.`);
+      notify(`Proposta enviada por e-mail para ${quem(para.trim())}.`);
     } catch (e) { notifyError(e, 'E-mail'); } finally { setBusy(''); }
   };
 
@@ -113,9 +139,44 @@ export const SendQuoteDialog: React.FC<{ quote: Quote; onClose: () => void; onCh
           {temLink && <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> O PDF já vai com o botão "Assinar e aprovar online".</div>}
 
           <section className="p-3 rounded-xl border border-slate-200">
+            <h3 className="font-bold text-sm flex items-center gap-1 mb-2"><UserRound className="w-4 h-4 text-slate-600" /> Enviar para</h3>
+            {contatos.length === 0 ? (
+              <p className="text-xs text-slate-500">Este cliente não tem representantes cadastrados. Preencha o telefone ou o e-mail abaixo, ou cadastre os representantes no cadastro do cliente.</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {contatos.map(ct => (
+                  <label key={ct.id} className={`flex items-start gap-2 p-2 rounded-xl border cursor-pointer text-xs ${sel?.id === ct.id ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 hover:bg-slate-50'}`}>
+                    <input type="radio" name="enviar-para" className="mt-0.5" checked={sel?.id === ct.id} onChange={() => escolher(ct)} />
+                    <span className="min-w-0">
+                      <span className="font-semibold text-slate-900">{ct.nome}</span>{ct.cargo && <span className="text-slate-500"> · {ct.cargo}</span>}
+                      <span className="block text-slate-500 truncate">{[ct.telefone, ct.email].filter(Boolean).join(' · ') || 'sem telefone e e-mail'}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+            {contatos.length > 1 && <p className="text-[11px] text-slate-500 mt-1">Para mandar a mais de um representante, envie para um, escolha o próximo e envie de novo.</p>}
+          </section>
+
+          <section className="p-3 rounded-xl border border-slate-200">
             <h3 className="font-bold text-sm flex items-center gap-1 mb-2"><MessageCircle className="w-4 h-4 text-emerald-600" /> WhatsApp</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <Field label="Telefone do cliente"><input className={inputCls} value={fone} onChange={e => setFone(e.target.value)} inputMode="tel" placeholder="(61) 99999-9999" /></Field>
+              <Field label="Telefone do cliente">
+                <input className={inputCls} value={fone} onChange={e => setFone(e.target.value)} inputMode="tel" placeholder="(61) 99999-9999" />
+                {fones.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-1">
+                    {fones.map(f => {
+                      const ativo = f.telefone.replace(/\D/g, '').slice(-8) === fone.replace(/\D/g, '').slice(-8);
+                      return (
+                        <button key={f.telefone} type="button" title={f.telefone} onClick={() => setFone(f.telefone)}
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${ativo ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
+                          {f.rotulo}: {f.telefone}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </Field>
               <Field label="Mensagem" className="md:col-span-2"><textarea className={inputCls} rows={3} value={msgZap} onChange={e => setMsgZap(e.target.value)} /></Field>
             </div>
             <p className="text-[11px] text-slate-500 mt-1">

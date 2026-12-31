@@ -11,7 +11,7 @@ import { active, getSettings, host, setQuoteAndamento, setQuoteStatus, upsertRec
 import { platformCompany } from './host.platform';
 import { quotePdf } from './pdf';
 import { dateBr, docTotals, money, paymentTermText, quoteExpiry } from './rules';
-import type { Quote, QuoteApprovalLink, QuoteClientApproval } from './types';
+import type { GClient, Quote, QuoteApprovalLink, QuoteClientApproval } from './types';
 
 /** O que o cliente vê na página (sem custos nem dados internos). */
 export interface QuoteLinkSnapshot {
@@ -89,7 +89,7 @@ const blobToBase64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
   r.readAsDataURL(blob);
 });
 
-/** Gera o link de aprovação (cancela o anterior). Rascunho passa a "enviado". */
+/** Gera o link de aprovação (cancela o anterior). Não muda o status: "enviado" só com o envio confirmado. */
 export async function createQuoteLink(q: Quote): Promise<{ quote: Quote; url: string }> {
   if (!q.id) throw new Error('Salve o orçamento antes de enviar o link.');
   if (q.status === 'aprovado') throw new Error(`O ${q.numero} já está aprovado.`);
@@ -111,8 +111,7 @@ export async function createQuoteLink(q: Quote): Promise<{ quote: Quote; url: st
   const link: QuoteApprovalLink = {
     token, url, criadoEm: new Date().toISOString(), expiraEm: validade, docHash: r.docHash, status: 'pendente'
   };
-  let quote = upsertRecord('quotes', { ...q, linkAprovacao: link });
-  if (quote.status === 'rascunho') quote = setQuoteStatus(quote, 'enviado');
+  const quote = upsertRecord('quotes', { ...q, linkAprovacao: link });
   return { quote, url: link.url };
 }
 
@@ -198,12 +197,42 @@ export async function quoteForPdf(q: Quote): Promise<{ quote: Quote; aviso?: str
 }
 
 /** Mensagem padrão para o cliente (WhatsApp / e-mail). */
-export function proposalMessage(q: Quote, url?: string, comLink = true): string {
+export function proposalMessage(q: Quote, url?: string, comLink = true, contato?: string): string {
   const c = host.findClient(q.clientId);
   const total = docTotals(q.lines || [], q.descontoValor || 0).total;
-  const nome = (c?.responsavel || '').trim().split(/\s+/)[0];
+  const nome = (contato ?? c?.responsavel ?? '').trim().split(/\s+/)[0];
   const base = `Olá${nome ? `, ${nome}` : ''}! Segue a proposta ${q.numero}${q.titulo ? ` (${q.titulo})` : ''}, no valor de ${money(total)}.`;
   return comLink && url ? `${base} Para conferir, assinar e aprovar online, acesse: ${url}` : `${base} Para assinar e aprovar online, use o botão na proposta.`;
+}
+
+/** Para quem enviar: o responsável do cadastro + os representantes da empresa. */
+export interface SendContact { id: string; nome: string; cargo?: string; email?: string; telefone?: string }
+export function clientContacts(c?: GClient): SendContact[] {
+  if (!c) return [];
+  const out: SendContact[] = [];
+  if (c.responsavel?.trim() || c.email?.trim() || c.telefone?.trim()) {
+    out.push({ id: 'principal', nome: c.responsavel?.trim() || 'Contato principal', cargo: 'Responsável do cadastro', email: c.email?.trim() || undefined, telefone: c.telefone?.trim() || undefined });
+  }
+  for (const r of c.representantes || []) {
+    if (!r.nome?.trim() && !r.email?.trim() && !r.telefone?.trim()) continue;
+    out.push({ id: r.id, nome: r.nome?.trim() || r.email || r.telefone || 'Representante', cargo: r.cargo, email: r.email?.trim() || undefined, telefone: r.telefone?.trim() || undefined });
+  }
+  return out;
+}
+
+/** Telefones do cliente para o WhatsApp: o da empresa e os dos representantes, sem repetir. */
+export function clientPhones(c: GClient | undefined, contatos: SendContact[]): Array<{ rotulo: string; telefone: string }> {
+  const out: Array<{ rotulo: string; telefone: string }> = [];
+  const visto = new Set<string>();
+  const add = (rotulo: string, tel?: string) => {
+    const d = (tel || '').replace(/\D/g, '');
+    if (d.length < 8 || visto.has(d.slice(-8))) return;
+    visto.add(d.slice(-8));
+    out.push({ rotulo, telefone: (tel || '').trim() });
+  };
+  add(c ? `Empresa (${c.nomeFantasia || c.razaoSocial})` : 'Empresa', c?.telefone);
+  for (const ct of contatos) add(ct.nome, ct.telefone);
+  return out;
 }
 
 /** Telefone do cliente no formato do WhatsApp (55 + DDD + número). */
@@ -213,7 +242,7 @@ export function whatsappPhone(raw?: string): string {
   return d.length <= 11 ? `55${d.replace(/^0+/, '')}` : d;
 }
 
-/** Registra o envio no orçamento (rascunho passa a "enviado"). */
+/** Registra o envio CONFIRMADO (e-mail aceito pelo Google ou WhatsApp confirmado pelo usuário): rascunho passa a "enviado". */
 export function recordSend(q: Quote, canal: 'whatsapp' | 'email', para: string): Quote {
   const envio = { canal, para, em: new Date().toISOString(), por: host.currentUser()?.name };
   let out = upsertRecord('quotes', { ...q, enviosProposta: [...(q.enviosProposta || []), envio].slice(-30) });
@@ -222,10 +251,10 @@ export function recordSend(q: Quote, canal: 'whatsapp' | 'email', para: string):
 }
 
 /** Envia a proposta pelo e-mail Google da empresa (servidor /api/email), com o PDF anexado. */
-export async function sendQuoteEmail(q: Quote, opts: { para: string; mensagem: string; copiaEmpresa: boolean }): Promise<Quote> {
+export async function sendQuoteEmail(q: Quote, opts: { para: string; mensagem: string; copiaEmpresa: boolean; rotulo?: string }): Promise<Quote> {
   const token = q.linkAprovacao?.status === 'pendente' ? q.linkAprovacao.token : '';
   if (!token) throw new Error('Gere o link de aprovação antes de enviar o e-mail.');
   const { callEmailServer } = await import('./emailSender');
   await callEmailServer({ action: 'enviar', token, para: opts.para.trim(), mensagem: opts.mensagem, copiaEmpresa: opts.copiaEmpresa });
-  return recordSend(q, 'email', opts.para.trim());
+  return recordSend(q, 'email', opts.rotulo || opts.para.trim());
 }

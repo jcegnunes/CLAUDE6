@@ -26,7 +26,8 @@ import { lookupCep } from '../services/addressService';
 import { lookupCnpj, formatCnpj } from '../services/cnpjService';
 import { quoteStatsByClient, money } from '../modules/gestao/clientStats';
 import { ClientPaymentEditor } from '../modules/gestao/views/ClientPaymentEditor';
-import type { ClientPaymentTerm } from '../types';
+import { ClientContactsEditor, cleanContacts } from '../modules/gestao/views/ClientContactsEditor';
+import type { ClientContact, ClientPaymentTerm } from '../types';
 import { compressImage } from '../utils/imageCompressor';
 
 interface ClientsViewProps {
@@ -75,6 +76,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
   const [pagamento, setPagamento] = useState<ClientPaymentTerm | undefined>(undefined);
   const [condicoesPagamento, setCondicoesPagamento] = useState('');
   const [logoUrl, setLogoUrl] = useState('');
+  // Gestão: representantes da empresa (para quem enviar orçamentos)
+  const [representantes, setRepresentantes] = useState<ClientContact[]>([]);
   const [logoErro, setLogoErro] = useState<string | null>(null);
   const logoInputRef = React.useRef<HTMLInputElement>(null);
   const pickLogo = async (file?: File) => {
@@ -182,6 +185,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
     setEditingClientId(null);
     setPagamento(undefined);
     setCondicoesPagamento('');
+    setRepresentantes([]);
     setLogoUrl(''); setLogoErro(null);
     // Novo cliente já nasce no módulo atual (SPDA, Ensaios…); vazio = compartilhado.
     setModuleScope(DielectricStorageService.getSessionModule() || '');
@@ -213,6 +217,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
     setModuleScope(client.module || '');
     setPagamento(client.pagamento);
     setCondicoesPagamento(client.condicoesPagamento || '');
+    setRepresentantes(client.representantes || []);
     setLogoUrl(client.logoUrl || ''); setLogoErro(null);
     setCnpjLookupError(null);
     setCnpjLookupSuccess(null);
@@ -239,6 +244,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
     setModuleScope(existingClient.module || '');
     setPagamento(existingClient.pagamento);
     setCondicoesPagamento(existingClient.condicoesPagamento || '');
+    setRepresentantes(existingClient.representantes || []);
     setLogoUrl(existingClient.logoUrl || ''); setLogoErro(null);
     setCnpjLookupError(null);
     setCnpjLookupSuccess(`Modo de edição habilitado para ${existingClient.nomeFantasia || existingClient.razaoSocial}.`);
@@ -332,6 +338,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
       pagamento,
       condicoesPagamento: condicoesPagamento.trim() || undefined,
       logoUrl: logoUrl || undefined,
+      representantes: cleanContacts(representantes),
       createdAt: existingClient?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -805,6 +812,12 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ formOnly, onFormSaved,
                   <div className="col-span-full">
                     <ClientPaymentEditor pagamento={pagamento} condicoes={condicoesPagamento}
                       onChange={p => { setPagamento(p.pagamento); setCondicoesPagamento(p.condicoesPagamento || ''); }} />
+                  </div>
+                )}
+
+                {(DielectricStorageService.getSessionModule() === 'gestao' || moduleScope === 'gestao' || representantes.length > 0) && (
+                  <div className="col-span-full">
+                    <ClientContactsEditor value={representantes} onChange={setRepresentantes} />
                   </div>
                 )}
 

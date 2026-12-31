@@ -1,6 +1,9 @@
 /** Tarefas e follow-ups do comercial + propostas que pedem acompanhamento. */
 import React, { useState } from 'react';
-import { BellRing, CalendarDays, CheckSquare, ExternalLink, List, MessageSquarePlus, Plus, ShieldAlert, Square } from 'lucide-react';
+import { BellRing, CalendarDays, CheckSquare, ExternalLink, FileDown, List, MessageSquarePlus, Plus, ShieldAlert, Square } from 'lucide-react';
+import { calendarPdf } from '../calendarPdf';
+import { openPdf } from '../pdf';
+import { MONTH_NAMES } from '../escala';
 import { taskResponsible } from '../escala';
 import { TaskCalendar } from './TaskCalendar';
 import { EscalasDialog } from './EscalaEditor';
@@ -40,6 +43,12 @@ export const TasksView: React.FC = () => {
             <button type="button" className={`px-3 py-2 text-xs font-semibold inline-flex items-center gap-1 ${vista === 'calendario' ? 'bg-slate-800 text-white' : 'bg-white text-slate-700'}`} onClick={() => setVista('calendario')}><CalendarDays className="w-4 h-4" /> Calendário</button>
             <button type="button" className={`px-3 py-2 text-xs font-semibold inline-flex items-center gap-1 ${vista === 'lista' ? 'bg-slate-800 text-white' : 'bg-white text-slate-700'}`} onClick={() => setVista('lista')}><List className="w-4 h-4" /> Lista</button>
           </div>
+          {vista === 'calendario' && (
+            <button type="button" className={btnSecondary} title="Gera o PDF do mês mostrado no calendário (A4 deitado)"
+              onClick={() => { const [y, m] = mes.split('-').map(Number); openPdf(calendarPdf(mes, doCalendario, { responsavel: resp || undefined }), `Calendario-${MONTH_NAMES[m - 1]}-${y}.pdf`); }}>
+              <FileDown className="w-4 h-4" /> PDF do mês
+            </button>
+          )}
           <button type="button" className={btnSecondary} onClick={() => setEscalas(true)}><ShieldAlert className="w-4 h-4 text-red-600" /> Escalas de plantão</button>
           <button type="button" className={btnPrimary} onClick={() => setTask({})}><Plus className="w-4 h-4" /> Nova tarefa</button>
         </>} />

@@ -201,3 +201,39 @@ describe('enviar a proposta (WhatsApp / e-mail)', () => {
     await expect(sendQuoteEmail({ ...n, linkAprovacao: undefined }, { para: 'a@x.com', mensagem: '', copiaEmpresa: false })).rejects.toThrow(/link/);
   });
 });
+
+describe('representantes do cliente', () => {
+  it('lista o responsável do cadastro e os representantes, sem linhas vazias', async () => {
+    const { clientContacts, proposalMessage } = await import('../quoteLink');
+    const c = {
+      id: 'c1', responsavel: 'Maria Araujo', email: 'maria@cli.com', telefone: '61 9999-0000',
+      representantes: [
+        { id: 'r1', nome: 'Pedro Souza', cargo: 'Compras', email: 'pedro@cli.com', telefone: '61 98888-1111' },
+        { id: 'r2', nome: '  ', email: '', telefone: '' }
+      ]
+    } as never;
+    const l = clientContacts(c);
+    expect(l.map(x => x.id)).toEqual(['principal', 'r1']);
+    expect(l[1]).toMatchObject({ nome: 'Pedro Souza', cargo: 'Compras', email: 'pedro@cli.com' });
+    expect(clientContacts(undefined)).toEqual([]);
+    expect(proposalMessage(novo(), 'https://x/?aprovar=1', true, 'Pedro Souza')).toMatch(/^Olá, Pedro!/);
+  });
+  it('cadastro do cliente: guarda os representantes e o caminho de volta', async () => {
+    const { toGClient, toPlatformClient } = await import('../host.platform');
+    const reps = [{ id: 'r1', nome: 'Pedro', email: 'p@x.com' }];
+    const plat = toPlatformClient({ razaoSocial: 'Cli', representantes: reps });
+    expect(plat.representantes).toEqual(reps);
+    expect(toGClient(plat).representantes).toEqual(reps);
+    expect(toPlatformClient({ razaoSocial: 'Cli' }, plat).representantes).toEqual(reps);
+  });
+});
+
+describe('telefones para o WhatsApp', () => {
+  it('empresa primeiro, depois os representantes, sem repetir o mesmo número', async () => {
+    const { clientContacts, clientPhones } = await import('../quoteLink');
+    const c = { id: 'c1', razaoSocial: 'Cliente SA', nomeFantasia: 'Cliente', responsavel: 'Maria', telefone: '(61) 3333-4444',
+      representantes: [{ id: 'r1', nome: 'Pedro', telefone: '61 98888-1111' }, { id: 'r2', nome: 'Ana', telefone: '' }] } as never;
+    const l = clientPhones(c, clientContacts(c));
+    expect(l).toEqual([{ rotulo: 'Empresa (Cliente)', telefone: '(61) 3333-4444' }, { rotulo: 'Pedro', telefone: '61 98888-1111' }]);
+  });
+});

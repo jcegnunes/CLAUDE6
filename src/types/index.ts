@@ -206,11 +206,16 @@ export interface Client {
   condicoesPagamento?: string;
   /** Logo do cliente (imagem reduzida, data URL) */
   logoUrl?: string;
+  /** Gestão: representantes da empresa (para quem enviar orçamentos) */
+  representantes?: ClientContact[];
   createdAt: string;
   updatedAt: string;
   deletedAt?: string; // Exclusão lógica (propagada ao Supabase)
   syncStatus?: 'synced' | 'pending' | 'conflict';
 }
+
+/** Representante / contato de uma empresa cliente. */
+export interface ClientContact { id: string; nome: string; email?: string; telefone?: string; cargo?: string }
 
 /** À vista, a prazo (dias) ou parcelado: mesmo formato do orçamento da Gestão. */
 export interface ClientPaymentTerm { tipo: 'avista' | 'prazo' | 'parcelado'; dias?: number; parcelas?: number; primeiraDias?: number; intervaloDias?: number }

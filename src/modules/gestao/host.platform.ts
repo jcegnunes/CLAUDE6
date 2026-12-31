@@ -34,7 +34,8 @@ export function toGClient(c: Client): GClient {
     observacoes: c.observacoes,
     pagamento: c.pagamento,
     condicoesPagamento: c.condicoesPagamento,
-    logoUrl: c.logoUrl
+    logoUrl: c.logoUrl,
+    representantes: c.representantes
   };
 }
 
@@ -62,6 +63,7 @@ export function toPlatformClient(g: Partial<GClient>, prev?: Client): Client {
     pagamento: 'pagamento' in g ? g.pagamento : prev?.pagamento,
     condicoesPagamento: g.condicoesPagamento ?? prev?.condicoesPagamento,
     logoUrl: g.logoUrl ?? prev?.logoUrl,
+    representantes: g.representantes ?? prev?.representantes,
     updatedAt: now
   } as Client;
 }

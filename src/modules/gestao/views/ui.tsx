@@ -140,7 +140,7 @@ export const NumberInput: React.FC<{ value: number; onChange: (n: number) => voi
 
 // ------------------------------------------------------- avisos e confirmação
 type Toast = { id: number; kind: 'ok' | 'error'; text: string };
-type Ask = { text: string; detail?: string; okLabel: string; danger?: boolean; resolve: (v: boolean) => void };
+type Ask = { text: string; detail?: string; okLabel: string; cancelLabel?: string; danger?: boolean; resolve: (v: boolean) => void };
 let pushToast: (t: Omit<Toast, 'id'>) => void = () => {};
 let pushAsk: (a: Ask) => void = () => {};
 type LossAsk = { text: string; options: string[]; resolve: (v: { motivo: string; obs?: string } | null) => void };
@@ -156,8 +156,8 @@ export function notifyError(err: unknown, prefix = 'Não foi possível concluir'
   notify(`${prefix}: ${err instanceof Error ? err.message : String(err)}`, 'error');
 }
 /** Confirmação dentro da página (sem window.confirm). */
-export function confirmAsk(text: string, opts?: { detail?: string; okLabel?: string; danger?: boolean }): Promise<boolean> {
-  return new Promise(resolve => pushAsk({ text, detail: opts?.detail, okLabel: opts?.okLabel || 'Confirmar', danger: opts?.danger, resolve }));
+export function confirmAsk(text: string, opts?: { detail?: string; okLabel?: string; cancelLabel?: string; danger?: boolean }): Promise<boolean> {
+  return new Promise(resolve => pushAsk({ text, detail: opts?.detail, okLabel: opts?.okLabel || 'Confirmar', cancelLabel: opts?.cancelLabel, danger: opts?.danger, resolve }));
 }
 
 export const FeedbackHost: React.FC = () => {
@@ -195,7 +195,7 @@ export const FeedbackHost: React.FC = () => {
             <p className="font-bold text-sm text-slate-900">{ask.text}</p>
             {ask.detail && <p className="text-xs text-slate-500 mt-2 whitespace-pre-line">{ask.detail}</p>}
             <div className="flex justify-end gap-2 mt-5">
-              <button type="button" className={btnSecondary} onClick={() => close(false)}>Cancelar</button>
+              <button type="button" className={btnSecondary} onClick={() => close(false)}>{ask.cancelLabel || 'Cancelar'}</button>
               <button type="button" autoFocus className={ask.danger ? 'inline-flex items-center px-3 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl' : btnPrimary} onClick={() => close(true)}>{ask.okLabel}</button>
             </div>
           </div>

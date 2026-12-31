@@ -146,3 +146,34 @@ describe('contatos, interações, tarefas e follow-up', () => {
     expect(tl.map(e => e.at)).toEqual([...tl.map(e => e.at)].sort().reverse());
   });
 });
+
+describe('funil: ordenar por data e mês', () => {
+  it('ordena os cartões pela data, crescente ou decrescente', async () => {
+    const { funnelByStatus, oppDate, monthLabel } = await import('../crm');
+    const mk = (id: string, createdAt: string) => ({ id, titulo: id, etapa: 'visita', createdAt, updatedAt: createdAt } as never);
+    const l = [mk('b', '2026-11-05T10:00:00Z'), mk('a', '2026-10-01T10:00:00Z'), mk('c', '2026-12-20T10:00:00Z')];
+    const col = (o: 'recentes' | 'antigos') => funnelByStatus(l, o).find(c => c.status === 'sem_orcamento')!.items.map(x => x.id);
+    expect(col('recentes')).toEqual(['c', 'b', 'a']);
+    expect(col('antigos')).toEqual(['a', 'b', 'c']);
+    expect(oppDate(l[0])).toBe('2026-11-05');
+    expect(monthLabel('2026-12')).toBe('dezembro/2026');
+  });
+});
+
+describe('PDF do calendário', () => {
+  it('gera o mês em A4 deitado com os compromissos', async () => {
+    const { calendarPdf } = await import('../calendarPdf');
+    const tasks = [
+      { id: 't1', titulo: 'Ensaio luvas', vencimento: '2026-12-10', hora: '09:00', cor: 'azul' },
+      { id: 't2', titulo: 'Obra longa', vencimento: '2026-12-14', ate: '2026-12-18' },
+      ...Array.from({ length: 12 }, (_, i) => ({ id: `x${i}`, titulo: `Visita ${i}`, vencimento: '2026-12-22' }))
+    ] as never[];
+    const doc = calendarPdf('2026-12', tasks, { responsavel: 'Fulano' });
+    expect(doc.getNumberOfPages()).toBe(1);
+    expect(doc.internal.pageSize.getWidth()).toBeGreaterThan(doc.internal.pageSize.getHeight());
+    const txt = doc.output();
+    expect(txt).toContain('Dezembro 2026');
+    expect(txt).toContain('09:00 Ensaio luvas');
+    expect(txt).toMatch(/\+ \d+ mais/);
+  });
+});

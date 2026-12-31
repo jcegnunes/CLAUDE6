@@ -5,7 +5,7 @@ import { active, clientName } from '../repository';
 import {
   deleteOpportunity, funnel, funnelSummary, importOpenQuotes, LOSS_REASONS, lossReasons, moveOpportunity, newOpportunityDraft, oppName, oppProb,
   openTasks, opportunityQuotes, ORIGIN_LABEL, quoteFromOpportunity, quotesOutsideFunnel, saveOpportunity, STAGE_PROB,
-  FUNNEL_COLOR, FUNNEL_LABEL, FUNNEL_OPEN, FUNNEL_STATUSES, funnelByStatus, oppMainQuote, oppStatus, type FunnelStatus
+  FUNNEL_COLOR, FUNNEL_LABEL, FUNNEL_OPEN, FUNNEL_STATUSES, funnelByStatus, monthLabel, oppDate, oppMainQuote, oppStatus, type FunnelOrder, type FunnelStatus
 } from '../crm';
 import { bloqueado, mudarStatus } from './quoteStatusActions';
 import { openNewQuote, openQuote } from '../nav';
@@ -61,6 +61,7 @@ const Card: React.FC<{ o: Opportunity; onOpen: () => void }> = ({ o, onOpen }) =
       onClick={onOpen} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') onOpen(); }}
       className="p-2 rounded-xl border border-slate-200 bg-white shadow-sm hover:border-blue-300 cursor-pointer space-y-1">
       <p className="text-[10px] text-slate-500 truncate">{q ? <b className="text-slate-700">{q.numero} · </b> : null}{oppName(o)}</p>
+      {oppDate(o) && <p className="text-[10px] text-slate-400">{q ? 'Emitido' : 'Cadastrado'} em {dateBr(oppDate(o))}</p>}
       <p className="text-xs font-semibold text-slate-900 leading-snug">{o.titulo}</p>
       <div className="flex items-center justify-between gap-1">
         <span className="text-xs font-bold text-slate-800">{money(o.valorPrevisto || 0)}</span>
@@ -81,14 +82,20 @@ export const FunnelView: React.FC = () => {
   const [resp, setResp] = useState('');
   const [editing, setEditing] = useState<Partial<Opportunity> | null>(null);
   const [over, setOver] = useState<FunnelStatus | null>(null);
+  // ordenar por data e ver um mês (fica guardado neste aparelho)
+  const [ordem, setOrdemSt] = useState<FunnelOrder>(() => (localStorage.getItem('gestao.funil.ordem') as FunnelOrder) || 'padrao');
+  const setOrdem = (v: FunnelOrder) => { setOrdemSt(v); try { localStorage.setItem('gestao.funil.ordem', v); } catch { /* sem armazenamento */ } };
+  const [mes, setMes] = useState('');
   const todas = active('opportunities');
+  const meses = [...new Set(todas.map(o => oppDate(o).slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort().reverse();
   const responsaveis = [...new Set(todas.map(o => o.responsavel).filter(Boolean) as string[])].sort();
   // fechadas há mais de 60 dias saem do quadro (continuam no histórico do cliente)
   const corte = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
   // concluídos e reprovados saem do quadro 60 dias depois (continuam no histórico do cliente)
-  const lista = todas.filter(o => { const st = oppStatus(o); return (st !== 'concluido' && st !== 'reprovado') || (o.updatedAt || o.fechadaEm || '') >= corte; })
+  // com um mês escolhido, mostra tudo daquele mês (inclusive concluídos/reprovados antigos)
+  const lista = todas.filter(o => { if (mes) return oppDate(o).startsWith(mes); const st = oppStatus(o); return (st !== 'concluido' && st !== 'reprovado') || (o.updatedAt || o.fechadaEm || '') >= corte; })
     .filter(o => (!resp || o.responsavel === resp) && matches(busca, o.titulo, o.numero, oppName(o), o.categoria));
-  const cols = funnelByStatus(lista);
+  const cols = funnelByStatus(lista, ordem);
   // totais dos cartões do topo: as mesmas colunas do quadro (respeitam a busca e o responsável)
   const tot = (sts: FunnelStatus[]) => cols.filter(c => sts.includes(c.status)).reduce((a, c) => ({ valor: a.valor + c.total, qtd: a.qtd + c.items.length }), { valor: 0, qtd: 0 });
   const fora = quotesOutsideFunnel();
@@ -108,7 +115,7 @@ export const FunnelView: React.FC = () => {
         <StatCard label="Aprovado" value={money(tot(['aprovado', 'em_andamento']).valor)}
           hint={`${tot(['aprovado']).qtd} a iniciar · ${tot(['em_andamento']).qtd} em andamento`} tone="slate" />
         <StatCard label="Aguardando pagamento" value={money(tot(['aguardando_pagamento']).valor)} hint={`${tot(['aguardando_pagamento']).qtd} serviço(s) entregue(s)`} tone="amber" />
-        <StatCard label="Pago" value={money(tot(['concluido']).valor)} hint={`${tot(['concluido']).qtd} concluído(s) nos últimos 60 dias`} tone="green" />
+        <StatCard label="Pago" value={money(tot(['concluido']).valor)} hint={`${tot(['concluido']).qtd} concluído(s) ${mes ? `em ${monthLabel(mes)}` : 'nos últimos 60 dias'}`} tone="green" />
       </div>
 
       {fora.length > 0 && (
@@ -126,7 +133,17 @@ export const FunnelView: React.FC = () => {
             {responsaveis.map(r => <option key={r} value={r}>{r}</option>)}
           </select>
         )}
+        <select className={`${inputCls} !w-auto`} value={ordem} onChange={e => setOrdem(e.target.value as FunnelOrder)} aria-label="Ordenar">
+          <option value="padrao">Ordem: previsão de fechamento</option>
+          <option value="recentes">Data: mais recentes primeiro</option>
+          <option value="antigos">Data: mais antigos primeiro</option>
+        </select>
+        <select className={`${inputCls} !w-auto`} value={mes} onChange={e => setMes(e.target.value)} aria-label="Mês">
+          <option value="">Todos os meses</option>
+          {meses.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
+        </select>
       </div>
+      {mes && <p className="text-[11px] text-slate-500 -mt-2 mb-2">Mostrando as oportunidades de {monthLabel(mes)} (data de emissão do orçamento, ou de cadastro quando ainda não tem orçamento), inclusive as concluídas e reprovadas.</p>}
 
       <div className="flex gap-2 overflow-x-auto pb-2">
         {cols.map(c => (
